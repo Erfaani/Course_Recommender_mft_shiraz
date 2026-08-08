@@ -1,0 +1,50 @@
+# Production dependencies.
+#
+# Pinned to minor ranges: patch updates are picked up automatically, while a
+# minor bump stays a deliberate decision. Nothing here is a paid service —
+# the platform runs entirely on open-source components.
+
+# --- web framework -----------------------------------------------------------
+fastapi==0.115.*
+uvicorn[standard]==0.32.*
+python-multipart==0.0.*          # Multipart form parsing for file uploads.
+
+# --- configuration & validation ----------------------------------------------
+pydantic==2.*
+pydantic-settings==2.*
+
+# --- database ----------------------------------------------------------------
+sqlalchemy[asyncio]==2.0.*
+asyncpg==0.30.*                  # Async driver, used at runtime.
+psycopg[binary]==3.2.*           # Sync driver, required by Alembic.
+alembic==1.14.*
+
+# --- authentication ----------------------------------------------------------
+pyjwt==2.10.*
+argon2-cffi==23.*                # Argon2id password hashing (OWASP recommended).
+
+# --- HTTP client & scraping --------------------------------------------------
+httpx==0.28.*
+selectolax==0.3.*                # Lexbor-backed HTML parser; far faster than bs4.
+
+# --- NLP & embeddings (all local, no API keys) -------------------------------
+sentence-transformers==3.*       # Local embedding models.
+# CPU-only torch keeps the image ~2 GB smaller than the CUDA build. Override
+# with a CUDA wheel only if the host actually has a GPU.
+torch==2.*
+hazm==0.10.*                     # Persian normalisation and stemming.
+numpy==2.*
+
+# --- vector store ------------------------------------------------------------
+chromadb==0.5.*                  # Default backend.
+faiss-cpu==1.9.*                 # Alternative backend, selected via VECTOR_BACKEND.
+
+# --- scheduling & caching ----------------------------------------------------
+apscheduler==3.11.*              # Cron-style scheduled synchronisation.
+redis==5.2.*
+
+# --- Persian calendar --------------------------------------------------------
+jdatetime==5.*                   # Jalali to Gregorian conversion for schedules.
+
+# --- observability -----------------------------------------------------------
+structlog==24.*

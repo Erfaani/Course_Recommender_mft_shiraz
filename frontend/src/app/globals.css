@@ -1,0 +1,201 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/**
+ * Design tokens.
+ *
+ * HSL channel triplets rather than full colours, so Tailwind can compose them
+ * with an alpha value (`bg-primary/10`). A restrained, near-neutral palette with
+ * a single accent — the reference points are Linear and Vercel, where hierarchy
+ * comes from spacing and type weight rather than colour.
+ */
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 240 10% 4%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 240 10% 4%;
+
+    --muted: 240 5% 96%;
+    --muted-foreground: 240 4% 46%;
+
+    --border: 240 6% 90%;
+    --input: 240 6% 90%;
+    --ring: 243 75% 59%;
+
+    /* Indigo accent: distinct from the institute's red without clashing. */
+    --primary: 243 75% 59%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 240 5% 96%;
+    --secondary-foreground: 240 6% 10%;
+
+    --accent: 243 75% 96%;
+    --accent-foreground: 243 75% 40%;
+
+    --success: 142 71% 45%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 240 10% 4%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    /* Not pure black: a slight lift reduces halation against light text and
+       keeps elevation readable via subtle surface steps. */
+    --background: 240 10% 4%;
+    --foreground: 0 0% 98%;
+
+    --card: 240 8% 7%;
+    --card-foreground: 0 0% 98%;
+
+    --muted: 240 6% 13%;
+    --muted-foreground: 240 5% 65%;
+
+    --border: 240 6% 17%;
+    --input: 240 6% 17%;
+    --ring: 243 75% 65%;
+
+    --primary: 243 75% 65%;
+    --primary-foreground: 240 10% 4%;
+
+    --secondary: 240 6% 13%;
+    --secondary-foreground: 0 0% 98%;
+
+    --accent: 243 40% 18%;
+    --accent-foreground: 243 75% 80%;
+
+    --success: 142 65% 45%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 240 10% 4%;
+    --destructive: 0 62% 50%;
+    --destructive-foreground: 0 0% 98%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    /* Persian script benefits from slightly looser leading than Latin: the
+       ascenders/descenders and diacritics need vertical room. */
+    line-height: 1.85;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Persian numerals wherever the font offers them. */
+  .font-persian-nums {
+    font-variant-numeric: normal;
+    font-feature-settings: 'ss02';
+  }
+
+  /* Latin technology names inside Persian prose must render LTR, or characters
+     like "C#" and "MS Project" reorder visually. */
+  .latin {
+    direction: ltr;
+    unicode-bidi: isolate;
+    display: inline-block;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-bold tracking-tight;
+    line-height: 1.45;
+  }
+
+  /* A visible focus ring is required for keyboard accessibility; the default
+     browser outline is inconsistent across engines. */
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
+  ::selection {
+    @apply bg-primary/20;
+  }
+
+  /* Honour a user's reduced-motion preference: this UI is animation-heavy. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Scrollbar styling, mirrored for RTL. */
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-border;
+  }
+
+  /* Card surface used across the app. */
+  .surface {
+    @apply rounded-[var(--radius)] border border-border bg-card shadow-sm;
+  }
+
+  /* Subtle depth on hover — lift plus shadow, no colour change. */
+  .surface-interactive {
+    @apply surface transition-all duration-200;
+  }
+  .surface-interactive:hover {
+    @apply -translate-y-0.5 border-primary/30 shadow-lg shadow-primary/5;
+  }
+
+  /* Skeleton shimmer. `animate-pulse` alone reads as a broken element; a moving
+     highlight reads as loading. */
+  .skeleton {
+    @apply relative overflow-hidden rounded-md bg-muted;
+  }
+  .skeleton::after {
+    content: '';
+    @apply absolute inset-0;
+    /* Sweeps right-to-left, matching the reading direction. */
+    background: linear-gradient(
+      270deg,
+      transparent,
+      hsl(var(--foreground) / 0.06),
+      transparent
+    );
+    animation: shimmer 1.6s infinite;
+  }
+
+  @keyframes shimmer {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(100%);
+    }
+  }
+
+  /* Ambient gradient behind the hero. */
+  .hero-glow {
+    background:
+      radial-gradient(60% 55% at 50% 0%, hsl(var(--primary) / 0.14), transparent 70%),
+      radial-gradient(40% 40% at 85% 15%, hsl(280 70% 60% / 0.1), transparent 70%);
+  }
+
+  /* Vertical connector between learning-path stages. */
+  .path-connector {
+    @apply absolute start-[1.375rem] top-12 h-[calc(100%-2rem)] w-px bg-gradient-to-b from-primary/50 to-border;
+  }
+}

@@ -1,0 +1,45 @@
+# --- secrets -----------------------------------------------------------------
+# .env holds the database password, JWT signing key and admin password.
+.env
+.env.*
+!.env.example
+
+# --- python ------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# --- node / next -------------------------------------------------------------
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Copied from the `vazirmatn` package by scripts/copy-fonts.mjs — a build
+# artefact, not a source file.
+frontend/public/fonts/
+
+# --- runtime caches (rebuildable, must not be committed) ----------------------
+# The vector index is derived from PostgreSQL: POST /admin/reindex rebuilds it.
+.vector_store/
+# The embedding model is ~120 MB and is baked into the Docker image at build time.
+.model_cache/
+
+# --- local test database -----------------------------------------------------
+scripts/.testdb/
+
+# --- tooling / os ------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

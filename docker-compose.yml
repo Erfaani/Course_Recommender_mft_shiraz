@@ -1,0 +1,151 @@
+# Production-shaped Compose stack.
+#
+# Every service has a health check, and dependent services wait for those checks
+# rather than merely for the container to start — the difference between a clean
+# `up` and a race where the API tries to migrate against a database that has not
+# finished initialising.
+
+name: mft-recommender
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-mft}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-mft_recommender}
+      # Persian text sorts correctly under ICU; the default C collation would
+      # order course titles nonsensically in admin lists.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=icu --icu-locale=fa-IR"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mft} -d ${POSTGRES_DB:-mft_recommender}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [internal]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --save 60 1 --loglevel warning --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [internal]
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: [.env]
+    environment:
+      POSTGRES_HOST: postgres
+      REDIS_URL: redis://redis:6379/0
+      MODEL_CACHE_DIR: /app/.model_cache
+      VECTOR_STORE_PATH: /app/.vector_store
+    volumes:
+      # Both are caches, not source data: the model cache avoids re-downloading
+      # ~120 MB on every deploy, and the vector store is rebuildable from
+      # Postgres via `POST /api/v1/admin/reindex`.
+      - model_cache:/app/.model_cache
+      - vector_store:/app/.vector_store
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      # Fails only when the database is unreachable. A cold vector index reports
+      # "degraded" but still serves, so it must not fail the check.
+      test: ["CMD-SHELL", "python -c \"import urllib.request,json,sys; d=json.load(urllib.request.urlopen('http://localhost:8000/health')); sys.exit(0 if d['database'] else 1)\""]
+      interval: 20s
+      timeout: 10s
+      retries: 5
+      # Generous: the first request loads the embedding model into memory.
+      start_period: 180s
+    networks: [internal]
+
+  scheduler:
+    # Same image, different entrypoint: runs scheduled synchronisation. Separated
+    # from the API so a long sync cannot compete with request handling, and so the
+    # API can be scaled horizontally without duplicating cron jobs.
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker.scheduler"]
+    env_file: [.env]
+    environment:
+      POSTGRES_HOST: postgres
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - model_cache:/app/.model_cache
+      - vector_store:/app/.vector_store
+    depends_on:
+      api: {condition: service_healthy}
+    networks: [internal]
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Baked in at build time: Next.js inlines NEXT_PUBLIC_* into the client
+        # bundle, so it cannot be supplied at runtime.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      # Server-side calls stay on the internal network.
+      INTERNAL_API_URL: http://api:8000
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    networks: [internal]
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/certs:/etc/nginx/certs:ro
+      - nginx_cache:/var/cache/nginx
+    depends_on:
+      api: {condition: service_healthy}
+      web: {condition: service_started}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/nginx-health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks: [internal, public]
+
+volumes:
+  postgres_data:
+  redis_data:
+  model_cache:
+  vector_store:
+  nginx_cache:
+
+networks:
+  # Only nginx bridges to `public`; Postgres, Redis and the API are unreachable
+  # from outside the stack.
+  internal:
+    internal: true
+  public:
