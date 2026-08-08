@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "django.contrib.postgres",  # Needed for GinIndex (trigram course-title search).
     "rest_framework",
     "corsheaders",
+    "common",
     "accounts",
     "catalog",
     "questionnaire",
