@@ -9,4 +9,15 @@ model/migration work can proceed independently of the API layer.
 
 from __future__ import annotations
 
-urlpatterns: list = []
+from django.urls import include, path
+
+from common.views import labels
+
+urlpatterns = [
+    path("", include("accounts.urls")),
+    path("", include("catalog.urls")),
+    path("", include("questionnaire.urls")),
+    path("", include("recommendations.urls")),
+    path("admin/", include("config.admin_api_urls")),
+    path("labels", labels),
+]

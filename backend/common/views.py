@@ -52,3 +52,12 @@ def health(request):
         },
         status=status_code,
     )
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def labels(request):
+    """Every Persian label map, so the frontend can stay in sync at runtime."""
+    from common.labels import ALL_LABELS
+
+    return Response(ALL_LABELS)

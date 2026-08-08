@@ -10,7 +10,6 @@ there. `validate_runtime()` below reproduces the old fail-fast startup checks
 from __future__ import annotations
 
 import os
-from datetime import timedelta
 from pathlib import Path
 
 import environ
@@ -141,9 +140,14 @@ CORS_EXPOSE_HEADERS = ["X-Session-Id", "X-Request-Id"]
 # ---------------------------------------------------------------------- drf
 
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
-    ),
+    # Custom, not djangorestframework-simplejwt: the previous FastAPI build's
+    # auth scheme (opaque, stateful, rotating refresh tokens stored only as a
+    # SHA-256 digest, with replay-triggered chain revocation and login
+    # lockout) doesn't map onto simplejwt's own RefreshToken/blacklist model,
+    # so access-token issuance/verification is hand-rolled with PyJWT instead
+    # — see `accounts/tokens.py` and `accounts/authentication.py`, ports of
+    # the old `app/core/security.py` and `app/api/deps.py`.
+    "DEFAULT_AUTHENTICATION_CLASSES": ("accounts.authentication.JWTAuthentication",),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.AllowAny",),
     "DEFAULT_PAGINATION_CLASS": "common.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
@@ -151,15 +155,8 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ("rest_framework.renderers.JSONRenderer",),
 }
 
-SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=env.int("ACCESS_TOKEN_TTL_MINUTES", default=30)),
-    "ALGORITHM": "HS256",
-    "SIGNING_KEY": SECRET_KEY,
-    "AUTH_HEADER_TYPES": ("Bearer",),
-    "USER_ID_FIELD": "id",
-    "USER_ID_CLAIM": "sub",
-}
-
+JWT_ALGORITHM = "HS256"
+ACCESS_TOKEN_TTL_MINUTES = env.int("ACCESS_TOKEN_TTL_MINUTES", default=30)
 REFRESH_TOKEN_TTL_DAYS = env.int("REFRESH_TOKEN_TTL_DAYS", default=14)
 
 # ----------------------------------------------------------- WordPress sync

@@ -7,7 +7,6 @@
 # --- web framework -----------------------------------------------------------
 django==5.1.*
 djangorestframework==3.15.*
-djangorestframework-simplejwt==5.4.*
 django-cors-headers==4.6.*
 django-environ==0.11.*           # Typed env-var parsing, same ergonomics as the old pydantic-settings.
 gunicorn==23.*
@@ -18,6 +17,9 @@ psycopg[binary]==3.2.*
 
 # --- authentication ----------------------------------------------------------
 argon2-cffi==23.*                # Argon2id password hashing (OWASP recommended), first in PASSWORD_HASHERS.
+pyjwt==2.10.*                    # Hand-rolled JWT access tokens (see accounts/tokens.py) — the old
+                                  # opaque-refresh-token-with-rotation scheme doesn't fit
+                                  # djangorestframework-simplejwt's token model, so it isn't used.
 
 # --- HTTP client & scraping --------------------------------------------------
 httpx==0.28.*
