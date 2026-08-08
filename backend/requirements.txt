@@ -5,23 +5,19 @@
 # the platform runs entirely on open-source components.
 
 # --- web framework -----------------------------------------------------------
-fastapi==0.115.*
-uvicorn[standard]==0.32.*
-python-multipart==0.0.*          # Multipart form parsing for file uploads.
-
-# --- configuration & validation ----------------------------------------------
-pydantic==2.*
-pydantic-settings==2.*
+django==5.1.*
+djangorestframework==3.15.*
+djangorestframework-simplejwt==5.4.*
+django-cors-headers==4.6.*
+django-environ==0.11.*           # Typed env-var parsing, same ergonomics as the old pydantic-settings.
+gunicorn==23.*
+drf-spectacular==0.28.*          # OpenAPI schema + Swagger UI, replaces FastAPI's /docs.
 
 # --- database ----------------------------------------------------------------
-sqlalchemy[asyncio]==2.0.*
-asyncpg==0.30.*                  # Async driver, used at runtime.
-psycopg[binary]==3.2.*           # Sync driver, required by Alembic.
-alembic==1.14.*
+psycopg[binary]==3.2.*
 
 # --- authentication ----------------------------------------------------------
-pyjwt==2.10.*
-argon2-cffi==23.*                # Argon2id password hashing (OWASP recommended).
+argon2-cffi==23.*                # Argon2id password hashing (OWASP recommended), first in PASSWORD_HASHERS.
 
 # --- HTTP client & scraping --------------------------------------------------
 httpx==0.28.*
@@ -40,7 +36,7 @@ chromadb==0.5.*                  # Default backend.
 faiss-cpu==1.9.*                 # Alternative backend, selected via VECTOR_BACKEND.
 
 # --- scheduling & caching ----------------------------------------------------
-apscheduler==3.11.*              # Cron-style scheduled synchronisation.
+apscheduler==3.11.*              # Cron-style scheduled synchronisation (management command, not asyncio).
 redis==5.2.*
 
 # --- Persian calendar --------------------------------------------------------

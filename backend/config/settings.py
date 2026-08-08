@@ -1,0 +1,281 @@
+"""Django settings.
+
+Ported from the previous FastAPI build's `app/core/config.py`. Every setting
+is still an environment variable — see `.env.example` at the repo root, which
+is unchanged except for the two SQLAlchemy-pool-specific variables noted
+there. `validate_runtime()` below reproduces the old fail-fast startup checks
+(weights sum to 1.0, no dev secrets in production).
+"""
+
+from __future__ import annotations
+
+import os
+from datetime import timedelta
+from pathlib import Path
+
+import environ
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+env = environ.Env()
+# `.env` lives at the repo root (one level above `backend/`), matching the
+# previous FastAPI app's `pydantic-settings` search path.
+_env_file = BASE_DIR.parent / ".env"
+if _env_file.exists():
+    environ.Env.read_env(str(_env_file))
+
+# --------------------------------------------------------------------- general
+
+ENVIRONMENT = env.str("ENVIRONMENT", default="local")
+DEBUG = ENVIRONMENT == "local"
+SECRET_KEY = env.str("SECRET_KEY", default="dev-secret-key-not-for-production")
+
+ALLOWED_HOSTS = ["*"]  # Fronted by nginx in every deployment; see deploy/nginx/nginx.conf.
+
+# ----------------------------------------------------------------- applications
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.postgres",  # Needed for GinIndex (trigram course-title search).
+    "rest_framework",
+    "corsheaders",
+    "accounts",
+    "catalog",
+    "questionnaire",
+    "recommendations",
+    "sync.apps.SyncConfig",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "common.middleware.RequestContextMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.debug",
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+# ------------------------------------------------------------------- database
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": env.str("POSTGRES_DB", default="mft_recommender"),
+        "USER": env.str("POSTGRES_USER", default="mft"),
+        "PASSWORD": env.str("POSTGRES_PASSWORD", default=""),
+        "HOST": env.str("POSTGRES_HOST", default="localhost"),
+        "PORT": env.str("POSTGRES_PORT", default="5432"),
+        # Persistent connections instead of SQLAlchemy's DB_POOL_SIZE /
+        # DB_MAX_OVERFLOW — Django/psycopg reuse one connection per worker
+        # thread for this long rather than pooling a set.
+        "CONN_MAX_AGE": env.int("DB_CONN_MAX_AGE", default=600),
+    }
+}
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# --------------------------------------------------------------------- auth
+
+AUTH_USER_MODEL = "accounts.User"
+
+# Argon2id first, matching the previous Argon2 params (time_cost=3,
+# memory_cost=65536, parallelism=4) as closely as Django's hasher allows;
+# the legacy hashers stay listed so any password hashed some other way still
+# verifies, then gets transparently rehashed to Argon2 on next login.
+PASSWORD_HASHERS = [
+    "django.contrib.auth.hashers.Argon2PasswordHasher",
+    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+]
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+]
+
+# ----------------------------------------------------------------------- i18n
+
+LANGUAGE_CODE = "fa"
+TIME_ZONE = "Asia/Tehran"
+USE_I18N = True
+USE_TZ = True
+
+# ------------------------------------------------------------------- static
+
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# ---------------------------------------------------------------------- cors
+
+CORS_ALLOWED_ORIGINS = env.list("CORS_ORIGINS", default=["http://localhost:3000"])
+CORS_ALLOW_CREDENTIALS = True
+CORS_EXPOSE_HEADERS = ["X-Session-Id", "X-Request-Id"]
+
+# ---------------------------------------------------------------------- drf
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ),
+    "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.AllowAny",),
+    "DEFAULT_PAGINATION_CLASS": "common.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
+    "EXCEPTION_HANDLER": "common.exceptions.exception_handler",
+    "DEFAULT_RENDERER_CLASSES": ("rest_framework.renderers.JSONRenderer",),
+}
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=env.int("ACCESS_TOKEN_TTL_MINUTES", default=30)),
+    "ALGORITHM": "HS256",
+    "SIGNING_KEY": SECRET_KEY,
+    "AUTH_HEADER_TYPES": ("Bearer",),
+    "USER_ID_FIELD": "id",
+    "USER_ID_CLAIM": "sub",
+}
+
+REFRESH_TOKEN_TTL_DAYS = env.int("REFRESH_TOKEN_TTL_DAYS", default=14)
+
+# ----------------------------------------------------------- WordPress sync
+
+WP_BASE_URL = env.str("WP_BASE_URL", default="https://mftshiraz.ir")
+WP_PRODUCT_REST_BASE = env.str("WP_PRODUCT_REST_BASE", default="product")
+WP_CATEGORY_REST_BASE = env.str("WP_CATEGORY_REST_BASE", default="product_cat")
+WP_PAGE_SIZE = env.int("WP_PAGE_SIZE", default=100)
+WP_MAX_CONCURRENCY = env.int("WP_MAX_CONCURRENCY", default=4)
+WP_MIN_REQUEST_INTERVAL_SECONDS = env.float("WP_MIN_REQUEST_INTERVAL_SECONDS", default=0.25)
+WP_REQUEST_TIMEOUT_SECONDS = env.float("WP_REQUEST_TIMEOUT_SECONDS", default=30)
+WP_MAX_RETRIES = env.int("WP_MAX_RETRIES", default=3)
+WP_USER_AGENT = env.str(
+    "WP_USER_AGENT", default="MFT-Recommender-Sync/1.0 (+https://mftshiraz.ir)"
+)
+WC_CONSUMER_KEY = env.str("WC_CONSUMER_KEY", default="")
+WC_CONSUMER_SECRET = env.str("WC_CONSUMER_SECRET", default="")
+WP_ARCHIVED_CATEGORY_SLUGS = env.list(
+    "WP_ARCHIVED_CATEGORY_SLUGS",
+    default=["دوره-های-برگزاره-شده", "دوره-های-برگزار-شده"],
+)
+SYNC_ENABLED = env.bool("SYNC_ENABLED", default=True)
+SYNC_SCHEDULE_CRON = env.str("SYNC_SCHEDULE_CRON", default="0 3 * * *")
+
+# ------------------------------------------------------------------------ nlp
+
+EMBEDDING_MODEL = env.str(
+    "EMBEDDING_MODEL", default="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+)
+EMBEDDING_DIMENSIONS = env.int("EMBEDDING_DIMENSIONS", default=384)
+EMBEDDING_BATCH_SIZE = env.int("EMBEDDING_BATCH_SIZE", default=16)
+EMBEDDING_DEVICE = env.str("EMBEDDING_DEVICE", default="cpu")
+MODEL_CACHE_DIR = env.str("MODEL_CACHE_DIR", default=str(BASE_DIR / ".model_cache"))
+HF_OFFLINE = env.bool("HF_OFFLINE", default=False)
+if HF_OFFLINE:
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
+
+VECTOR_BACKEND = env.str("VECTOR_BACKEND", default="chroma")
+VECTOR_STORE_PATH = env.str("VECTOR_STORE_PATH", default=str(BASE_DIR / ".vector_store"))
+VECTOR_COLLECTION = env.str("VECTOR_COLLECTION", default="courses")
+
+# ---------------------------------------------------------- recommendation
+
+RECOMMENDATION_TOP_N = env.int("RECOMMENDATION_TOP_N", default=5)
+RECOMMENDATION_CANDIDATE_POOL = env.int("RECOMMENDATION_CANDIDATE_POOL", default=60)
+WEIGHT_SEMANTIC = env.float("WEIGHT_SEMANTIC", default=0.35)
+WEIGHT_CONTENT = env.float("WEIGHT_CONTENT", default=0.25)
+WEIGHT_RULE = env.float("WEIGHT_RULE", default=0.30)
+WEIGHT_POPULARITY = env.float("WEIGHT_POPULARITY", default=0.10)
+MIN_CONFIDENCE_THRESHOLD = env.float("MIN_CONFIDENCE_THRESHOLD", default=0.30)
+
+# --------------------------------------------------------------- LLM provider
+
+LLM_PROVIDER = env.str("LLM_PROVIDER", default="local")
+LLM_MODEL = env.str("LLM_MODEL", default="")
+LLM_API_KEY = env.str("LLM_API_KEY", default="")
+LLM_TIMEOUT_SECONDS = env.float("LLM_TIMEOUT_SECONDS", default=20)
+LLM_FALLBACK_TO_LOCAL = env.bool("LLM_FALLBACK_TO_LOCAL", default=True)
+
+# ----------------------------------------------------------- redis / caching
+
+REDIS_URL = env.str("REDIS_URL", default="redis://localhost:6379/0")
+
+# ------------------------------------------------------------------- logging
+
+LOG_LEVEL = env.str("LOG_LEVEL", default="INFO")
+LOG_JSON = env.bool("LOG_JSON", default=ENVIRONMENT != "local")
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "json": {
+            "()": "common.logging.JsonFormatter",
+        },
+        "console": {
+            "format": "%(asctime)s %(levelname)-8s %(name)s: %(message)s",
+        },
+    },
+    "handlers": {
+        "default": {
+            "class": "logging.StreamHandler",
+            "formatter": "json" if LOG_JSON else "console",
+        },
+    },
+    "root": {"handlers": ["default"], "level": LOG_LEVEL},
+    "loggers": {
+        "django.server": {"handlers": ["default"], "level": LOG_LEVEL, "propagate": False},
+    },
+}
+
+# --------------------------------------------------------------- first admin
+
+FIRST_ADMIN_EMAIL = env.str("FIRST_ADMIN_EMAIL", default="admin@mftshiraz.ir")
+FIRST_ADMIN_PASSWORD = env.str("FIRST_ADMIN_PASSWORD", default="change-me-in-dev")
+
+
+def validate_runtime() -> None:
+    """Fail-fast checks, called from `config/wsgi.py` and `config/asgi.py`.
+
+    Deliberately not called from settings.py itself or from an `AppConfig.ready()`
+    hook, since those also run for `manage.py makemigrations`/`check`/etc., and a
+    missing production secret should fail the server boot, not every CLI command.
+    """
+    weight_sum = WEIGHT_SEMANTIC + WEIGHT_CONTENT + WEIGHT_RULE + WEIGHT_POPULARITY
+    if abs(weight_sum - 1.0) > 1e-6:
+        raise RuntimeError(
+            f"Recommendation weights must sum to 1.0, got {weight_sum} "
+            f"(semantic={WEIGHT_SEMANTIC}, content={WEIGHT_CONTENT}, "
+            f"rule={WEIGHT_RULE}, popularity={WEIGHT_POPULARITY})"
+        )
+    if ENVIRONMENT == "production":
+        if SECRET_KEY == "dev-secret-key-not-for-production":
+            raise RuntimeError("SECRET_KEY must be set to a real value in production")
+        if FIRST_ADMIN_PASSWORD == "change-me-in-dev":
+            raise RuntimeError("FIRST_ADMIN_PASSWORD must be set to a real value in production")
+        if LLM_PROVIDER != "local" and not LLM_API_KEY:
+            raise RuntimeError(f"LLM_API_KEY is required when LLM_PROVIDER={LLM_PROVIDER!r}")
