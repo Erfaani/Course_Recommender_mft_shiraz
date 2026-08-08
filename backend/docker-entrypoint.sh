@@ -42,12 +42,13 @@ done
 log "postgres ready"
 
 log "applying migrations"
-alembic upgrade head
+python manage.py migrate --noinput
 
 # Idempotent: seeds the questionnaire and the bootstrap administrator. Safe on
-# every start, which keeps a redeploy from needing manual follow-up steps.
+# every start (both the `api` and `scheduler` services share this entrypoint),
+# which keeps a redeploy from needing manual follow-up steps.
 log "seeding baseline data"
-python -m app.db.seeds.run
+python manage.py seed_data
 
 log "starting: $*"
 exec "$@"

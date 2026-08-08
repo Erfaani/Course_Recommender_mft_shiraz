@@ -45,7 +45,8 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \
     MODEL_CACHE_DIR=/app/.model_cache \
-    VECTOR_STORE_PATH=/app/.vector_store
+    VECTOR_STORE_PATH=/app/.vector_store \
+    DJANGO_SETTINGS_MODULE=config.settings
 
 # libpq5 only — the runtime shared library, not the -dev headers.
 RUN apt-get update && apt-get install --no-install-recommends -y \
@@ -63,7 +64,15 @@ COPY --from=builder --chown=app:app /opt/model_cache /app/.model_cache
 WORKDIR /app
 COPY --chown=app:app . .
 
-RUN mkdir -p /app/.vector_store && chown -R app:app /app/.vector_store /app/.model_cache
+# Static assets (Django Admin, DRF browsable API, Swagger UI) collected at
+# build time and served by whitenoise — no shared volume, no nginx location
+# needed for what is a supplementary staff tool, not the primary UI.
+# SECRET_KEY isn't read from the environment yet at build time, so the dev
+# default in config/settings.py is used here deliberately; collectstatic
+# never touches the database or signs anything.
+RUN python manage.py collectstatic --noinput
+
+RUN mkdir -p /app/.vector_store && chown -R app:app /app/.vector_store /app/.model_cache /app/staticfiles
 
 USER app
 
@@ -74,6 +83,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=180s --retries=3 \
 
 # Migrations run in the entrypoint rather than a separate job: this stack has a
 # single API replica, and coupling schema to deploy avoids serving against a
-# schema the code does not expect. Split this out before scaling replicas.
+# schema the code does not expect. Split this out before scaling replicas —
+# see docs/deployment.md.
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--forwarded-allow-ips", "*"]

@@ -32,6 +32,9 @@ frontend/public/fonts/
 .vector_store/
 # The embedding model is ~120 MB and is baked into the Docker image at build time.
 .model_cache/
+# Django Admin / DRF browsable API / Swagger UI assets — collected by
+# `manage.py collectstatic`, served by whitenoise. Rebuildable, not source.
+backend/staticfiles/
 
 # --- local test database -----------------------------------------------------
 scripts/.testdb/

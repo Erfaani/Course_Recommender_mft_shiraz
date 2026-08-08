@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "django.contrib.postgres",  # Needed for GinIndex (trigram course-title search).
     "rest_framework",
     "corsheaders",
+    "drf_spectacular",
     "common",
     "accounts",
     "catalog",
@@ -53,6 +54,10 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves Django Admin's static assets directly from gunicorn — no shared
+    # volume or extra nginx location needed for what is a supplementary
+    # staff tool, not the primary UI (that's the Next.js admin dashboard).
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -131,6 +136,10 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
 
 # ---------------------------------------------------------------------- cors
 
@@ -154,6 +163,17 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 20,
     "EXCEPTION_HANDLER": "common.exceptions.exception_handler",
     "DEFAULT_RENDERER_CLASSES": ("rest_framework.renderers.JSONRenderer",),
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+# Interactive OpenAPI schema/Swagger UI at /api/v1/docs — replaces FastAPI's
+# `/docs`, which was local-environment-only; kept the same way here (see
+# config/urls.py, only mounted when DEBUG is true).
+SPECTACULAR_SETTINGS = {
+    "TITLE": "MFT Recommender API",
+    "DESCRIPTION": "Course recommendation platform for مجتمع فنی تهران — نمایندگی شیراز.",
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
 }
 
 JWT_ALGORITHM = "HS256"

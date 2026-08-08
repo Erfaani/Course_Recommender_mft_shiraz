@@ -11,6 +11,9 @@ django-cors-headers==4.6.*
 django-environ==0.11.*           # Typed env-var parsing, same ergonomics as the old pydantic-settings.
 gunicorn==23.*
 drf-spectacular==0.28.*          # OpenAPI schema + Swagger UI, replaces FastAPI's /docs.
+whitenoise==6.*                  # Serves Django Admin's static assets directly from gunicorn —
+                                  # simpler than adding a shared static volume + nginx location
+                                  # for what is a supplementary staff tool, not the primary UI.
 
 # --- database ----------------------------------------------------------------
 psycopg[binary]==3.2.*
@@ -23,7 +26,7 @@ pyjwt==2.10.*                    # Hand-rolled JWT access tokens (see accounts/t
 
 # --- HTTP client & scraping --------------------------------------------------
 httpx==0.28.*
-selectolax==0.3.*                # Lexbor-backed HTML parser; far faster than bs4.
+selectolax==0.4.*                # Lexbor-backed HTML parser; far faster than bs4.
 
 # --- NLP & embeddings (all local, no API keys) -------------------------------
 sentence-transformers==3.*       # Local embedding models.
@@ -45,4 +48,4 @@ redis==5.2.*
 jdatetime==5.*                   # Jalali to Gregorian conversion for schedules.
 
 # --- observability -----------------------------------------------------------
-structlog==24.*
+structlog==26.*

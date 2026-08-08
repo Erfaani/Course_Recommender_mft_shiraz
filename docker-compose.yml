@@ -81,7 +81,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
-    command: ["python", "-m", "app.worker.scheduler"]
+    command: ["python", "manage.py", "run_scheduler"]
     env_file: [.env]
     environment:
       POSTGRES_HOST: postgres
