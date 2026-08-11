@@ -1,10 +1,13 @@
 # Deployment Guide
 
-Target: a single VPS running Docker Compose, serving one institute. That is the
-realistic shape of this deployment, and the stack is sized for it.
+Preferred target: a single VPS running Docker Compose, serving one institute.
+That is the realistic shape of this deployment, and the stack is sized for it.
+If the institute's actual hosting is cPanel rather than a VPS, see
+[cPanel hosting](#cpanel-hosting) for the two fallback shapes that applies to.
 
 ## Contents
 
+- [Deployment architecture](#deployment-architecture)
 - [Requirements](#requirements)
 - [First deployment](#first-deployment)
 - [Populating the catalogue](#populating-the-catalogue)
@@ -14,6 +17,55 @@ realistic shape of this deployment, and the stack is sized for it.
 - [Upgrades](#upgrades)
 - [Troubleshooting](#troubleshooting)
 - [Scaling beyond one replica](#scaling-beyond-one-replica)
+- [cPanel hosting](#cpanel-hosting)
+
+---
+
+## Deployment architecture
+
+```mermaid
+flowchart TB
+    subgraph OptionA["Option A — Docker on a single VPS (preferred)"]
+        direction TB
+        UserA["Visitor"] --> NginxA["nginx container\nTLS, rate limits, cache"]
+        NginxA --> WebA["web (Next.js)"]
+        NginxA --> ApiA["api (Django + gunicorn)"]
+        ApiA --> PgA[("postgres container")]
+        ApiA --> VecA[("vector store volume")]
+        ApiA --> RedisA[("redis container")]
+        SchedA["scheduler container\nmanage.py run_scheduler"] --> PgA
+        SchedA -->|"polite HTTP"| WPA["mftshiraz.ir\n(unchanged WordPress)"]
+    end
+
+    subgraph OptionB["Option B — cPanel hosting only supports PHP/MySQL"]
+        direction TB
+        UserB["Visitor"] --> WPB["mftshiraz.ir\nWordPress on existing cPanel\n— untouched"]
+        WPB -.->|"REST API\nHTTPS, polite sync pull"| VPS
+
+        subgraph VPS["Separate VPS — full Docker stack"]
+            direction TB
+            NginxB["nginx"] --> WebB["Next.js"]
+            NginxB --> ApiB["Django REST API"]
+            ApiB --> PgB[("PostgreSQL")]
+            ApiB --> MLB["ML / recommendation\nengine + vector store"]
+        end
+    end
+
+    subgraph OptionC["Option C — cPanel with Python + Node.js + PostgreSQL + SSH + cron"]
+        direction TB
+        NginxC["cPanel-managed\nApache/nginx + SSL"] --> PassengerC["Passenger\npassenger_wsgi.py → Django"]
+        NginxC --> NodeC["cPanel Node.js App\nNext.js (standalone build)"]
+        PassengerC --> PgC[("cPanel PostgreSQL")]
+        CronC["cPanel Cron Jobs\n(replace the scheduler container)"] -->|"manage.py sync_courses\nreindex / refresh_popularity / prune"| PgC
+        CronC -->|"polite HTTP"| WPC["mftshiraz.ir\n(same account or separate)"]
+    end
+```
+
+*(source: [`docs/diagrams/06-deployment-architecture.mmd`](diagrams/06-deployment-architecture.mmd))*
+
+**Option A is what the rest of this guide documents.** Options B and C are
+covered in [cPanel hosting](#cpanel-hosting), for institutes whose existing
+hosting is cPanel rather than a VPS they control.
 
 ---
 
@@ -268,14 +320,17 @@ docker compose build
 docker compose up -d
 ```
 
-Migrations apply automatically on API start. To review one first:
+Migrations apply automatically on API start (`manage.py migrate --noinput` in
+`docker-entrypoint.sh`). To review the SQL a pending migration will run first:
 
 ```bash
-docker compose run --rm --entrypoint "" api alembic upgrade head --sql
+docker compose run --rm --entrypoint "" api python manage.py sqlmigrate <app_label> <migration_name>
+# e.g.: python manage.py sqlmigrate catalog 0002_add_something
 ```
 
-That works because the initial migration uses explicit operations rather than
-`metadata.create_all()`, which emits nothing offline.
+`python manage.py showmigrations` lists every app's migrations and which are
+already applied, useful for spotting what a deploy is about to run before it
+runs it.
 
 ### Changing the embedding model
 
@@ -296,7 +351,7 @@ the configured `EMBEDDING_DIMENSIONS` disagrees with the model, the backend logs
 git checkout <previous-tag>
 docker compose build && docker compose up -d
 # Only if the release included a migration:
-docker compose run --rm --entrypoint "" api alembic downgrade -1
+docker compose run --rm --entrypoint "" api python manage.py migrate <app_label> <previous_migration_name>
 ```
 
 ---
@@ -337,16 +392,16 @@ curl -s localhost/health | jq
 Two things must change **before** running more than one `api` container:
 
 **1. Move migrations out of the entrypoint.** Concurrent replicas would race on
-`alembic upgrade`. Run it as a one-shot job:
+`manage.py migrate`. Run it as a one-shot job:
 
 ```yaml
 migrate:
   build: ./backend
-  entrypoint: ["alembic", "upgrade", "head"]
+  entrypoint: ["python", "manage.py", "migrate", "--noinput"]
   depends_on: { postgres: { condition: service_healthy } }
 ```
 
-and drop the `alembic upgrade head` line from `docker-entrypoint.sh`.
+and drop the `manage.py migrate` line from `docker-entrypoint.sh`.
 
 **2. Share the vector store.** Chroma's persistent client is a local directory and
 is not safe for concurrent writers across containers. Either run Chroma in server
@@ -356,3 +411,114 @@ which also removes a volume from the backup story.
 The application layer is otherwise stateless: sessions live in PostgreSQL, not in
 memory. Also note that `docs/architecture.md` records the point at which loading
 the whole catalogue per recommendation stops being viable (~5,000 courses).
+
+---
+
+## cPanel hosting
+
+Docker on a VPS (above) is the preferred shape. Not every institute has one,
+so here is what changes if the only hosting available is cPanel. Which of the
+two scenarios below applies depends entirely on what that cPanel account
+actually supports — check before assuming.
+
+### Scenario 1 — cPanel supports Python, Node.js, PostgreSQL, SSH and cron
+
+Most "Premium"/"Business" cPanel/WHM plans and cPanel-on-a-real-VPS setups
+qualify. In this shape the whole application still runs on the same account,
+just without Docker.
+
+**Django, via Passenger.** cPanel's "Setup Python App" feature runs Django
+through Phusion Passenger instead of gunicorn. Point it at a
+`passenger_wsgi.py` at the app root:
+
+```python
+# backend/passenger_wsgi.py
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__))
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+
+from django.core.wsgi import get_wsgi_application
+
+application = get_wsgi_application()
+```
+
+cPanel's Python App UI creates the virtualenv and exposes an "Enter to the
+virtual environment" command — use it for `pip install -r requirements.txt`,
+`python manage.py migrate`, `python manage.py collectstatic`, and
+`python manage.py seed_data`, the same commands `docker-entrypoint.sh` runs,
+just invoked by hand (or by a cron job) instead of a container entrypoint.
+
+**Next.js, via cPanel's Node.js App.** Same idea: cPanel's "Setup Node.js App"
+runs `node server.js` against the `output: 'standalone'` build
+(`next build`, then cPanel points at `.next/standalone/server.js`) that
+`frontend/Dockerfile` already produces for the Docker path — no frontend code
+changes, only how the process is supervised.
+
+**PostgreSQL.** Use cPanel's own PostgreSQL database feature. Point
+`POSTGRES_HOST`/`POSTGRES_PORT`/etc. at it in `.env` exactly as for the VPS
+path; nothing in the Django settings assumes a container-networked host.
+
+**The scheduler becomes cPanel Cron Jobs**, replacing the long-running
+`scheduler` container — cPanel/shared hosting doesn't keep an arbitrary
+background process alive the way Docker Compose does. Each of the four
+existing scheduled jobs becomes a management command invoked on its own cron
+line, inside the Python app's virtualenv:
+
+```cron
+0 3 * * *    cd ~/backend && ~/virtualenv/backend/3.12/bin/python manage.py sync_courses
+0 */6 * * *  cd ~/backend && ~/virtualenv/backend/3.12/bin/python manage.py reindex
+30 4 * * *   cd ~/backend && ~/virtualenv/backend/3.12/bin/python manage.py refresh_popularity
+0 5 * * *    cd ~/backend && ~/virtualenv/backend/3.12/bin/python manage.py prune
+```
+
+(`sync_courses`, `reindex`, `refresh_popularity` and `prune` wrap the same
+`job_sync`/`job_reindex`/`job_refresh_popularity`/`job_prune` functions
+`sync/management/commands/run_scheduler.py` already defines — exposing them
+as separate one-shot commands for cron is a small addition, not a rewrite;
+the scheduler's job bodies are the source of truth for what each cron line
+must do.)
+
+**Reverse proxy / SSL.** cPanel's own Apache/nginx (via AutoSSL) fronts both
+apps — a subdomain or a path-based proxy rule routes `/` to the Node.js app
+and `/api/`, `/django-admin/`, `/static/` to the Python app, mirroring
+`deploy/nginx/nginx.conf`'s location blocks. The exact mechanism (an
+`.htaccess` `ProxyPass`, or cPanel's Application Manager reverse-proxy option)
+depends on the specific cPanel/WHM version.
+
+### Scenario 2 — cPanel only supports PHP/MySQL
+
+Some shared-hosting plans genuinely can't run Python or Node.js processes at
+all. Forcing Django, Next.js and the ML stack onto that hosting is not
+possible, so the shape changes instead of the software:
+
+```
+Existing WordPress (cPanel, PHP/MySQL)  ──── stays exactly where it is
+                │
+                │  REST API — the sync job already pulls from here over
+                │  HTTPS; nothing about this direction changes, it now
+                │  just crosses the public internet instead of a Docker
+                │  network
+                ▼
+Separate VPS — the full Docker Compose stack from "Deployment architecture"
+above (nginx, Next.js, Django REST API, PostgreSQL, ML/recommendation engine)
+```
+
+**WordPress is untouched.** The institute's site keeps running on its
+existing cPanel hosting, unchanged, unmigrated. The recommendation platform
+is simply a separate application on a separate VPS that happens to read
+`mftshiraz.ir`'s public REST API — exactly the relationship it already has in
+the Docker-on-one-VPS shape, just with the WordPress side no longer
+colocated. `WP_BASE_URL` in `.env` just points at the public domain instead
+of an internal hostname, and everything in
+[`docs/wordpress-integration.md`](wordpress-integration.md) — the strategy
+negotiation, the politeness limits, the extraction coverage — applies
+unchanged, since it was always talking to the public site over HTTPS, never
+to WordPress's internals directly.
+
+**Linking the two.** However the institute wants visitors to discover the
+recommender — a nav link or button on the WordPress site pointing at
+`https://recommender.mftshiraz.ir` (or a subdomain the VPS serves) — is a
+WordPress-side content change, not something this platform needs to
+implement or depend on.

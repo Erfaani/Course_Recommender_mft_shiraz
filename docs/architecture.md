@@ -3,14 +3,20 @@
 ## Contents
 
 - [Guiding constraints](#guiding-constraints)
-- [System topology](#system-topology)
+- [System architecture](#system-architecture)
 - [Layering](#layering)
+- [User flow](#user-flow)
 - [Request flows](#request-flows)
 - [The recommendation engine](#the-recommendation-engine)
 - [Data acquisition](#data-acquisition)
+- [Database ERD](#database-erd)
 - [AI components](#ai-components)
 - [Cross-cutting concerns](#cross-cutting-concerns)
 - [Deliberate trade-offs](#deliberate-trade-offs)
+
+> Every diagram in this document also exists as a standalone Mermaid source
+> file under [`docs/diagrams/`](diagrams/), importable directly into
+> draw.io/diagrams.net (**Extras → Edit Diagram**, format: Mermaid).
 
 ---
 
@@ -35,104 +41,147 @@ optional enhancement behind an interface, never a dependency.
 
 **3. The user-facing product is entirely Persian; the codebase is entirely
 English.** Persian text exists in exactly three places: the questionnaire rows
-(content authored by staff), the reason-code templates in `app/llm/provider.py`
+(content authored by staff), the reason-code templates in `engine/llm/provider.py`
 (coupled to the codes that produce them), and the frontend. Nothing else —
 column names, enum values, log events, comments — contains Persian.
 
 ---
 
-## System topology
+## System architecture
 
+```mermaid
+flowchart TB
+    Browser["Browser (Persian, RTL)"]
+
+    subgraph Edge["nginx — TLS, rate limits, caching, CSP"]
+        Nginx["nginx"]
+    end
+
+    subgraph App["Docker Compose stack"]
+        Web["Next.js (web)\nBootstrap 5 UI"]
+        Api["Django + DRF (api)\ngunicorn, 2 workers"]
+        Scheduler["scheduler\nmanage.py run_scheduler\n(APScheduler BlockingScheduler)"]
+    end
+
+    subgraph Data["Data layer"]
+        Postgres[("PostgreSQL 17\n22 app tables + Django auth/admin")]
+        Vector[("Vector store\nChroma / FAISS")]
+        Redis[("Redis\ncache")]
+    end
+
+    WP["mftshiraz.ir\nWordPress + WooCommerce"]
+
+    Browser -->|HTTPS| Nginx
+    Nginx -->|"/ , /_next/*"| Web
+    Nginx -->|"/api/v1/*"| Api
+    Nginx -->|"/django-admin/*, /static/*"| Api
+    Web -->|"SSR fetches (internal)"| Api
+
+    Api --> Postgres
+    Api --> Vector
+    Api --> Redis
+
+    Scheduler -->|"sync · reindex · popularity · prune"| Postgres
+    Scheduler --> Vector
+    Scheduler -->|"polite HTTP\n≤4 concurrent, ≥250ms apart"| WP
 ```
-                            ┌─────────────────┐
-                            │     Browser     │
-                            │  Persian, RTL   │
-                            └────────┬────────┘
-                                     │ HTTPS
-                            ┌────────▼────────┐
-                            │      nginx      │  TLS · rate limits · CSP
-                            │                 │  caches catalogue reads
-                            └───┬─────────┬───┘
-                    /_next, /   │         │  /api/*
-                     ┌──────────▼──┐   ┌──▼──────────────┐
-                     │   Next.js   │   │     FastAPI     │
-                     │    (web)    │──▶│      (api)      │
-                     └─────────────┘   └──┬───┬───┬──────┘
-                       SSR uses the       │   │   │
-                       internal network   │   │   │
-                ┌─────────────────────────┘   │   └───────────────┐
-                │                             │                   │
-        ┌───────▼────────┐          ┌─────────▼────────┐  ┌───────▼───────┐
-        │  PostgreSQL 17 │          │   Vector store   │  │     Redis     │
-        │   25 tables    │          │ Chroma or FAISS  │  │  cache/locks  │
-        └───────▲────────┘          └─────────▲────────┘  └───────────────┘
-                │                             │
-                │      ┌──────────────────────┘
-                │      │
-        ┌───────┴──────┴──────┐
-        │     scheduler       │  APScheduler: sync · reindex · popularity · prune
-        └──────────┬──────────┘
-                   │ polite HTTP (≤4 concurrent, ≥250 ms apart)
-        ┌──────────▼─────────────────────────────┐
-        │  mftshiraz.ir — WordPress + WooCommerce │
-        └────────────────────────────────────────┘
-```
+
+*(source: [`docs/diagrams/01-system-architecture.mmd`](diagrams/01-system-architecture.mmd))*
 
 **Why the scheduler is a separate container.** A full synchronisation fetches 266
 pages under a politeness delay and takes minutes. Inside the API it would compete
 with request handling, and any horizontal scaling of the API would duplicate every
 cron job. As a separate service it shares the image and the code but not the
-lifecycle.
+lifecycle — it runs the same Django project via `manage.py run_scheduler` rather
+than `gunicorn`.
 
 **Why nginx caches the catalogue.** `GET /api/v1/courses`, `/categories`,
 `/questionnaire` and `/labels` are identical for every visitor and change only
 when a sync runs. A 5-minute edge cache removes almost all read load, and
 `proxy_cache_use_stale` keeps the site browsable during an API restart.
 
+**Why Django Admin is mounted at `/django-admin/`, not `/admin/`.** The Next.js
+frontend already owns `/admin/*` as its own client-side route tree (the primary
+staff dashboard). Django Admin is a supplementary tool — course curation, the
+questionnaire, runtime settings — reachable at a different path so nginx never
+has to choose between the two.
+
 ---
 
 ## Layering
 
-Dependencies point in one direction only.
+Dependencies point in one direction only. Django's own app boundaries
+(`accounts`, `catalog`, `questionnaire`, `recommendations`, `sync`) sit
+alongside two framework-free packages, `engine/` and `common/`, that mirror
+the previous FastAPI build's layering exactly — the migration changed the web
+framework and ORM, not this structure.
 
+```mermaid
+flowchart TB
+    subgraph Views["Django apps — views.py · serializers.py · admin_views.py"]
+        Accounts["accounts\nauth, JWT, sessions"]
+        Catalog["catalog\ncourses, categories"]
+        Questionnaire["questionnaire\nwizard steps, answers"]
+        Recommendations["recommendations\nservices.py orchestrates the engine"]
+        Sync["sync\nsynchronizer, indexing, analytics,\nadmin_views (sync/curation/settings)"]
+    end
+
+    subgraph Engine["engine/ — pure Python, zero Django imports"]
+        RecEngine["recommender/\nengine · rules · dedupe · learning_path"]
+        Nlp["nlp/\npersian · pipeline · embeddings · vector_store"]
+        Llm["llm/\nprovider abstraction"]
+    end
+
+    subgraph Foundation["Foundation"]
+        Models["*/models.py — Django ORM\n22 tables across 5 apps"]
+        Common["common/\nenums.py — pure choices, ZERO dependencies\nlabels.py · pagination.py · session.py"]
+    end
+
+    Views --> Engine
+    Views --> Models
+    Engine -.->|"Course passed in as a plain\nduck-typed argument, never queried"| Models
+    Models --> Common
+    Engine --> Common
 ```
-        ┌──────────────────────────────────────────────┐
-        │  api/          routers · schemas · deps      │  HTTP only
-        └───────────────────────┬──────────────────────┘
-                                │
-        ┌───────────────────────▼──────────────────────┐
-        │  services/     orchestration, transactions   │
-        └───────┬──────────────────────────┬───────────┘
-                │                          │
-    ┌───────────▼──────────┐   ┌───────────▼───────────┐
-    │  recommender/        │   │  sync/                │
-    │  engine · rules      │   │  client · extractors  │
-    │  dedupe · path       │   │  synchronizer         │
-    └───────────┬──────────┘   └───────────┬───────────┘
-                │                          │
-    ┌───────────▼──────────────────────────▼───────────┐
-    │  nlp/          persian · pipeline · embeddings    │
-    │  llm/          provider abstraction               │
-    └───────────────────────┬──────────────────────────┘
-                            │
-    ┌───────────────────────▼──────────────────────────┐
-    │  models/       SQLAlchemy ORM                     │
-    │  domain/       pure enums, ZERO dependencies      │
-    └──────────────────────────────────────────────────┘
-```
+
+*(source: [`docs/diagrams/01-system-architecture.mmd`](diagrams/01-system-architecture.mmd) covers topology; this layering view has no separate `.mmd` file — it is small enough to keep inline.)*
 
 Two properties are enforced rather than merely intended:
 
-**`domain/enums.py` imports nothing.** It was originally `models/enums.py`, which
-meant importing a domain value pulled in SQLAlchemy through the package
-`__init__`. Moving it made the extractors — which need `DifficultyLevel` but no
-database — genuinely independent of persistence.
+**`common/enums.py` imports nothing beyond Django's `models.TextChoices`.**
+Every domain value (`DifficultyLevel`, `UserRole`, `SyncStrategy`, …) lives here,
+so a module that needs `DifficultyLevel` never has to import a Django app's
+`models.py` — which matters for `engine/`, which must stay ORM-independent.
 
 **The recommendation engine is a pure function.** `RecommendationEngine.recommend`
-takes `(list[Course], UserProfile)` and returns a result. It performs no I/O; the
-service layer loads candidates and persists the outcome. That is why
-`tests/test_recommender.py` exercises real scoring behaviour with in-memory
-objects and no database, fixtures or mocks.
+takes `(list[Course], UserProfile)` and returns a result. It performs no I/O — no
+Django ORM call anywhere in `engine/recommender/` or `engine/nlp/` — the
+`recommendations` app's `services.py` loads candidates and persists the outcome.
+That is why `tests/test_recommender.py` exercises real scoring behaviour with
+plain duck-typed objects and no database, fixtures or mocks (100 tests, zero
+`@pytest.mark.django_db` usage).
+
+---
+
+## User flow
+
+The entire intended journey, and the reason the homepage is deliberately
+minimal (a headline, one sentence, one CTA) rather than a marketing page —
+every element that isn't this path is friction the brief asks to remove.
+
+```mermaid
+flowchart LR
+    Enter(["Enter\nhomepage"]) --> Start["Start Questionnaire\nشروع پیشنهاد دوره"]
+    Start --> Q1["Answer Questions\nمرحله ۱ از ۷ … ۷ از ۷"]
+    Q1 -->|"progress bar · back/continue\nresumable via X-Session-Id"| Q1
+    Q1 --> Gen["Generating…\nengine scores candidates"]
+    Gen --> Results["See Recommendations\n🎯 دوره‌های پیشنهادی برای شما"]
+    Results -->|"مشاهده دوره"| View(["View Course\non mftshiraz.ir"])
+    Results -.->|"پرسشنامه جدید"| Start
+    Results -.->|"👍 / 👎 feedback"| Results
+```
+
+*(source: [`docs/diagrams/02-user-flow.mmd`](diagrams/02-user-flow.mmd))*
 
 ---
 
@@ -167,6 +216,27 @@ returns the answers already recorded.
 10. persist        ──▶ RecommendationRun + items + path
 ```
 
+```mermaid
+flowchart TD
+    A["POST /api/v1/recommendations\nsession_id"] --> B["Load profile\nlatest revision per question\n→ UserProfile"]
+    B --> C["Load candidates\nactive, non-hidden courses\n(engine/recommender)"]
+    C --> D["Semantic retrieval\nk-NN over vector store"]
+    D --> E["Hard filters\nbudget, delivery, prerequisites…\n'unknown ≠ bad'"]
+    E --> F{"Any candidates\nsurvive filters?"}
+    F -->|no| F2["Relaxed retry\nbudget enforcement off\nflag used_fallback"]
+    F2 --> G
+    F -->|yes| G["Weighted scoring\n0.35 semantic + 0.25 content\n+ 0.30 rule + 0.10 popularity"]
+    G --> H["Cohort de-duplication\ncollapse same-course intakes\n(engine/recommender/dedupe.py)"]
+    H --> I{"score ≥\nMIN_CONFIDENCE_THRESHOLD?"}
+    I -->|no, drop| I
+    I -->|yes, keep top N| J["Explain\nLLM provider (local template\nby default, rephrase-only)"]
+    J --> K["Learning path ordering\nprerequisite depth → difficulty\n→ curated skill → price"]
+    K --> L[("Persist\nRecommendationRun + Items\n+ LearningPath (audit trail)")]
+    L --> M["RecommendationOut\nitems, match_percent, reasons,\nlearning_path"]
+```
+
+*(source: [`docs/diagrams/03-recommendation-pipeline.mmd`](diagrams/03-recommendation-pipeline.mmd))*
+
 Step 2 loads the *entire* active catalogue — 266 rows — into memory. At this scale
 that is faster than a filtered query per dimension, and it lets the engine stay
 pure. This is the single most scale-sensitive decision in the system; see
@@ -199,7 +269,7 @@ whatever was shown first.
 
 ### Unknown is not bad
 
-The governing rule of `recommender/rules.py`. Every scorer returns `NEUTRAL` (0.5)
+The governing rule of `engine/recommender/rules.py`. Every scorer returns `NEUTRAL` (0.5)
 and emits no reason code when its input is missing:
 
 | Field | Coverage | Behaviour when absent |
@@ -216,7 +286,7 @@ toward 0.5 by four neutrals.
 
 ### Cohort de-duplication
 
-The institute publishes each intake separately. `dedupe.py` groups by a family key
+The institute publishes each intake separately. `engine/recommender/dedupe.py` groups by a family key
 derived from the title with explicit cohort markers stripped (`گروه N`, `ترم N`,
 `نوبت N`, intake months). A bare trailing number is **preserved**, because it
 usually carries level meaning — `زبان انگلیسی A1.1` and `B2.1` are different
@@ -257,6 +327,10 @@ probe wp/v2                             ─▶ WP_REST   + HTML scrape for price
 otherwise                               ─▶ SCRAPE
 ```
 
+The full sync pipeline — strategy negotiation, the politeness/work-avoidance
+layers below, and where curation protection sits — is diagrammed in
+[`docs/wordpress-integration.md`](wordpress-integration.md#sync-pipeline).
+
 ### Work avoidance
 
 Four layers, because the target is a live production site serving real students:
@@ -277,7 +351,144 @@ result is far more likely a fetch fault than the institute deleting its catalogu
 
 Fields a staff member edits are recorded in `Course.curated_fields` and skipped by
 the sync writer. Without this the next sync would silently revert their work,
-making the admin UI pointless.
+making the admin UI pointless — both through the Next.js admin dashboard's PATCH
+calls and directly through Django Admin.
+
+---
+
+## Database ERD
+
+22 application tables across the five Django apps, plus Django's own
+`auth`/`admin`/`sessions`/`contenttypes` tables (not shown — standard Django
+internals, not part of the domain schema). Table names match the previous
+SQLAlchemy schema exactly (`courses`, `categories`, `recommendation_runs`, …),
+set explicitly via `Meta.db_table` on every model, so an existing database
+populated by the old backend loads unchanged.
+
+```mermaid
+erDiagram
+    USER {
+        bigint id PK
+        uuid public_id UK
+        string email UK
+        string role "guest|user|editor|admin"
+    }
+    USER_SESSION {
+        uuid id PK
+        bigint user_id FK "nullable"
+        bool is_completed
+        int furthest_step
+    }
+    COURSE {
+        bigint id PK
+        int wp_post_id UK
+        string slug
+        string content_hash
+        string title_fa
+        string difficulty
+        string delivery_mode
+        decimal price_toman "nullable = unknown, never 0"
+        bool is_curated
+        json curated_fields "protected from sync overwrite"
+        string status
+        float popularity_score
+    }
+    CATEGORY {
+        bigint id PK
+        string slug UK
+        bigint parent_id FK "self, nullable"
+    }
+    SKILL {
+        bigint id PK
+        string slug UK
+    }
+    QUESTION {
+        bigint id PK
+        string key UK "stable, never renamed"
+        json visible_when "branching predicate"
+    }
+    QUESTION_OPTION {
+        bigint id PK
+        bigint question_id FK
+        json signals "→ recommender"
+    }
+    QUESTIONNAIRE_ANSWER {
+        bigint id PK
+        uuid session_id FK
+        string question_key
+        int revision "append-only"
+    }
+    RECOMMENDATION_RUN {
+        uuid id PK
+        uuid session_id FK
+        json profile_snapshot
+        bool used_fallback
+    }
+    RECOMMENDATION_ITEM {
+        bigint id PK
+        uuid run_id FK
+        bigint course_id FK
+        smallint rank
+        float score "0..1, shown as match %"
+    }
+    LEARNING_PATH {
+        bigint id PK
+        uuid run_id FK UK "1:1"
+    }
+    LEARNING_PATH_STEP {
+        bigint id PK
+        bigint path_id FK
+        bigint course_id FK "nullable — gap in catalogue"
+    }
+    FEEDBACK {
+        bigint id PK
+        bigint course_id FK "nullable"
+        string kind
+    }
+    SYNC_RUN {
+        bigint id PK
+        string strategy
+        string status
+    }
+    SYNC_ITEM_LOG {
+        bigint id PK
+        bigint run_id FK
+        string action
+    }
+    SYSTEM_SETTING {
+        bigint id PK
+        string key UK
+        json value
+    }
+    COURSE_VIEW_EVENT {
+        bigint id PK
+        bigint course_id FK "nullable"
+        string event_type
+    }
+
+    USER ||--o{ USER_SESSION : "may own"
+    CATEGORY ||--o{ CATEGORY : "parent of"
+    COURSE }o--o{ CATEGORY : "through course_categories"
+    COURSE }o--o{ SKILL : "through course_skills"
+    QUESTION ||--o{ QUESTION_OPTION : has
+    QUESTION ||--o{ QUESTIONNAIRE_ANSWER : "answered via"
+    USER_SESSION ||--o{ QUESTIONNAIRE_ANSWER : gives
+    USER_SESSION ||--o{ RECOMMENDATION_RUN : requests
+    RECOMMENDATION_RUN ||--o{ RECOMMENDATION_ITEM : contains
+    COURSE ||--o{ RECOMMENDATION_ITEM : "recommended as"
+    RECOMMENDATION_RUN ||--o| LEARNING_PATH : generates
+    LEARNING_PATH ||--o{ LEARNING_PATH_STEP : contains
+    COURSE ||--o{ LEARNING_PATH_STEP : "optional step"
+    USER_SESSION ||--o{ FEEDBACK : "may give"
+    COURSE ||--o{ FEEDBACK : about
+    SYNC_RUN ||--o{ SYNC_ITEM_LOG : contains
+    COURSE ||--o{ SYNC_ITEM_LOG : concerns
+    COURSE ||--o{ COURSE_VIEW_EVENT : "viewed in"
+```
+
+*(the full 22-entity version, including `Department`, `Tag`, `RefreshToken` and
+every through-table, is in [`docs/diagrams/05-database-erd.mmd`](diagrams/05-database-erd.mmd)
+— trimmed here for readability)*
 
 ---
 
@@ -315,16 +526,22 @@ explanation *phrasing* and never the recommendation.
 
 ## Cross-cutting concerns
 
-**Authentication.** Argon2id (OWASP profile) for passwords. Short-lived stateless
-JWT access tokens; long-lived **stateful** refresh tokens stored as SHA-256
-digests, single-use with rotation. Replaying a rotated token revokes the entire
-chain for that user — the signal of a stolen token. Authorisation re-reads the
-role from the database rather than trusting the token claim, so a demotion takes
-effect immediately.
+**Authentication.** Argon2id (`Argon2PasswordHasher`, first in
+`PASSWORD_HASHERS`) for passwords. Short-lived stateless JWT access tokens,
+hand-rolled with PyJWT (`accounts/tokens.py`) rather than
+djangorestframework-simplejwt, because the refresh-token design doesn't map
+onto simplejwt's own token model; long-lived **stateful** refresh tokens
+stored as SHA-256 digests, single-use with rotation. Replaying a rotated token
+revokes the entire chain for that user — the signal of a stolen token.
+Authorisation re-reads the role from the database on every request
+(`accounts/authentication.py`) rather than trusting the token claim, so a
+demotion takes effect immediately.
 
-**Observability.** structlog routed through stdlib logging, so application events
-and third-party output (uvicorn, SQLAlchemy) share one JSON schema. A request id
-is bound per request and propagates into sync, NLP and recommendation logs.
+**Observability.** structlog routed through stdlib logging
+(`common/logging.py`'s `JsonFormatter`), so application events and
+third-party output share one JSON schema. A request id is bound per request
+by `common/middleware.py` and propagates into sync, NLP and recommendation
+logs.
 
 **Health.** `/health` reports each dependency separately. A cold vector index
 returns `degraded` but still serves — the API remains useful for browsing — while
@@ -362,9 +579,11 @@ predominantly entry-level, so this is the least-wrong default — and the zero
 confidence marks it as a fallback, excludes it from scoring, and surfaces the
 course in the curation queue.
 
-**Migrations run in the API entrypoint.** Correct for a single replica and keeps
-schema coupled to deploy. **Must be split into a separate job before scaling the
-API horizontally**, or concurrent replicas will race on `alembic upgrade`.
+**Migrations run in the API entrypoint.** `docker-entrypoint.sh` runs
+`manage.py migrate --noinput` before `exec`-ing gunicorn. Correct for a single
+replica and keeps schema coupled to deploy. **Must be split into a separate
+job before scaling the API horizontally**, or concurrent replicas will race on
+the migration — see [`deployment.md`](deployment.md#scaling-beyond-one-replica).
 
 **No user-facing course search ranking.** `/courses` search is a simple `ILIKE`
 over title, summary and description. The semantic index exists and could power it,

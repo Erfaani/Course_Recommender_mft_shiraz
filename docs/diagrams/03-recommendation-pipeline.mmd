@@ -1,0 +1,17 @@
+%%{init: {'theme': 'neutral'}}%%
+flowchart TD
+    A["POST /api/v1/recommendations\nsession_id"] --> B["Load profile\nlatest revision per question\n→ UserProfile"]
+    B --> C["Load candidates\nactive, non-hidden courses\n(engine/recommender)"]
+    C --> D["Semantic retrieval\nk-NN over vector store"]
+    D --> E["Hard filters\nbudget, delivery, prerequisites…\n'unknown ≠ bad'"]
+    E --> F{"Any candidates\nsurvive filters?"}
+    F -->|no| F2["Relaxed retry\nbudget enforcement off\nflag used_fallback"]
+    F2 --> G
+    F -->|yes| G["Weighted scoring\n0.35 semantic + 0.25 content\n+ 0.30 rule + 0.10 popularity"]
+    G --> H["Cohort de-duplication\ncollapse same-course intakes\n(engine/recommender/dedupe.py)"]
+    H --> I{"score ≥\nMIN_CONFIDENCE_THRESHOLD?"}
+    I -->|no, drop| I
+    I -->|yes, keep top N| J["Explain\nLLM provider (local template\nby default, rephrase-only)"]
+    J --> K["Learning path ordering\nprerequisite depth → difficulty\n→ curated skill → price"]
+    K --> L[("Persist\nRecommendationRun + Items\n+ LearningPath (audit trail)")]
+    L --> M["RecommendationOut\nitems, match_percent, reasons,\nlearning_path"]

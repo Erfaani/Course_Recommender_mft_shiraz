@@ -1,0 +1,13 @@
+%%{init: {'theme': 'neutral'}}%%
+flowchart LR
+    Enter(["Enter\nhomepage"]) --> Start["Start Questionnaire\nشروع پیشنهاد دوره"]
+    Start --> Q1["Answer Questions\nمرحله ۱ از ۷ … ۷ از ۷"]
+    Q1 -->|"progress bar · back/continue\nresumable via X-Session-Id"| Q1
+    Q1 --> Gen["Generating…\nengine scores candidates"]
+    Gen --> Results["See Recommendations\n🎯 دوره‌های پیشنهادی برای شما"]
+    Results -->|"مشاهده دوره"| View(["View Course\non mftshiraz.ir"])
+    Results -.->|"پرسشنامه جدید"| Start
+    Results -.->|"👍 / 👎 feedback"| Results
+
+    style Enter fill:#f5f6f8,stroke:#0b5cab
+    style View fill:#f5f6f8,stroke:#0b5cab

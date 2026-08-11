@@ -1,11 +1,56 @@
 # WordPress Integration Audit — mftshiraz.ir
 
 This document records what the institute's site **actually** exposes, measured
-against the live installation. Every design decision in `app/sync/` and
-`app/recommender/` follows from these findings, so re-run the audit
+against the live installation. Every design decision in `backend/sync/` and
+`backend/engine/recommender/` follows from these findings, so re-run the audit
 (`scripts/audit_upstream.py`) before changing extraction logic.
 
 *Audit date: 2026-07-30. Site: WordPress + WooCommerce + Elementor.*
+
+The WordPress site itself is untouched by this platform — it remains exactly
+where it is, on its existing hosting, and is never modified. The
+recommendation platform is a separate application that only *reads* from it,
+over the same public REST API documented below, on the schedule described in
+[§7](#7-politeness). See [`deployment.md`](deployment.md#cpanel-hosting) for
+what changes (or doesn't) about this relationship across the supported
+hosting shapes.
+
+## Sync pipeline
+
+```mermaid
+flowchart TD
+    Trigger["Sync triggered\nscheduled (03:00 daily) or\nPOST /api/v1/admin/sync"]
+    Trigger --> Probe["Probe capabilities\n(sync/wordpress_client.py)"]
+
+    Probe --> S1{"wc/v3 products?\n(consumer key/secret)"}
+    S1 -->|available| Use1["Strategy: wc_rest"]
+    S1 -->|no creds| S2{"wc/store/v1\nproducts?"}
+    S2 -->|"200 (rare — usually 500)"| Use2["Strategy: wc_rest (store)"]
+    S2 -->|"500 on this site"| S3["wp/v2/product\n(always available)"]
+    S3 --> Use3["Strategy: wp_rest\n+ scrape rendered HTML for price"]
+
+    Use1 --> Fetch
+    Use2 --> Fetch
+    Use3 --> Fetch
+
+    Fetch["Fetch products\npolite: ≤4 concurrent, ≥250ms apart,\nconditional ETag/If-Modified-Since,\nexponential backoff on 429/5xx"]
+    Fetch --> Hash{"content_hash\nunchanged?"}
+    Hash -->|yes| Skip["Skip write + re-embed\n(courses_unchanged++)"]
+    Hash -->|no| Extract["Extract fields\nsync/extractors.py\nregex + selectolax over Persian prose"]
+
+    Extract --> Curated{"Field in\nCourse.curated_fields?"}
+    Curated -->|yes, staff-edited| Preserve["Preserve curated value\n(never overwritten by sync)"]
+    Curated -->|no| Write["Upsert Course + relations\n(sync/synchronizer.py, Django ORM)"]
+    Preserve --> Write
+
+    Write --> Index["Re-embed if changed\n(sync/indexing.py)\n→ vector store"]
+    Write --> Log[("SyncItemLog\ncreated/updated/deleted/failed")]
+    Skip --> RunLog
+
+    Index --> RunLog[("SyncRun summary\ndiscovered/created/updated/\nunchanged/deleted/failed")]
+```
+
+*(source: [`docs/diagrams/04-wordpress-integration.mmd`](diagrams/04-wordpress-integration.mmd))*
 
 ---
 
@@ -85,7 +130,7 @@ This directly constrains the questionnaire's
 * Weekly availability is a **soft ranking signal, never a hard filter**. Filtering
   on it would eliminate 93% of the catalogue on missing data alone.
 * A course with `duration_hours IS NULL` is **never penalised** for it — see
-  `recommender/rules.py::score_time_fit`, which returns a neutral score for
+  `engine/recommender/rules.py::score_time_fit`, which returns a neutral score for
   unknown duration rather than a low one.
 * The UI must not invent a duration. Cards omit the field when it is `NULL`.
 * `Course.is_curated` / `curated_fields` let staff supply durations through the
@@ -112,7 +157,7 @@ Course titles carry a cohort suffix: `حسابداری جامع ویژه باز�
 and `– گروه 72` are the **same course**, same price, different intake. Left
 alone, one course family could occupy several of the five recommendation slots.
 
-`recommender/dedupe.py` groups courses into families by normalised title and
+`engine/recommender/dedupe.py` groups courses into families by normalised title and
 returns only the best representative per family. Genuine level sequences are
 preserved — `زبان انگلیسی A1.1` and `B2.1` are *different* courses and must both
 remain eligible.

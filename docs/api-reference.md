@@ -1,10 +1,16 @@
 # API Reference
 
-Base path: `/api/v1`. Interactive OpenAPI is served at `/docs` in the `local`
-environment only (it is disabled in staging and production).
+Base path: `/api/v1`, served by Django + Django REST Framework. Interactive
+OpenAPI (drf-spectacular / Swagger UI) is served at `/api/v1/docs` in the
+`local` environment only (it is disabled in staging and production) — the
+same restriction the previous FastAPI build's `/docs` had.
 
-All error responses carry a Persian `detail` string that is safe to display to an
-end user. Internal details are logged, never returned.
+All error responses carry a Persian `detail` string that is safe to display
+to an end user, normalised by a shared exception handler
+(`common/exceptions.py`) regardless of which DRF exception raised it.
+Internal details are logged, never returned. Field-level validation errors
+are additionally available under `errors` (`{"field": ["message", ...]}`)
+for a client that wants to highlight a specific input.
 
 ## Contents
 
@@ -79,7 +85,7 @@ actually pays when present; fall back to `price_toman`.
 | 403 | Authenticated but insufficient role, or session id mismatch |
 | 404 | Not found |
 | 409 | Conflict (e.g. a sync is already running) |
-| 422 | Validation failure |
+| 400 | Validation failure (DRF's convention — the previous FastAPI build used `422`; the response shape, `{"detail": "...", "errors": {...}}`, is unchanged either way) |
 | 429 | Rate limited (enforced by nginx) |
 
 ---
@@ -160,7 +166,7 @@ mutating the old row, which keeps answer-change analytics honest.
 }
 ```
 
-`422` if `question_key` does not match an active question.
+`400` if `question_key` does not match an active question.
 
 ### `POST /v1/recommendations`
 
@@ -454,7 +460,7 @@ the environment.
 
 Batching is required for the four ranking weights: they must sum to exactly 1.0,
 and changing them one at a time would necessarily pass through invalid states.
-`422` with a Persian message otherwise. A malformed `sync_schedule_cron` is
+`400` with a Persian message otherwise. A malformed `sync_schedule_cron` is
 parsed and rejected here rather than silently stopping all synchronisation.
 
 ---

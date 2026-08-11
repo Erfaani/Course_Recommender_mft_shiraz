@@ -1,0 +1,239 @@
+%%{init: {'theme': 'neutral'}}%%
+erDiagram
+    %% -------------------------------------------------------------- accounts
+    USER {
+        bigint id PK
+        uuid public_id UK
+        string email UK
+        string password
+        string role "guest|user|editor|admin"
+        bool is_active
+        bool is_staff
+        int failed_login_count
+        datetime locked_until
+    }
+    USER_SESSION {
+        uuid id PK
+        bigint user_id FK "nullable"
+        inet ip_address
+        json utm
+        bool is_completed
+        int furthest_step
+    }
+    REFRESH_TOKEN {
+        bigint id PK
+        bigint user_id FK
+        string token_hash UK "sha256"
+        datetime expires_at
+        datetime revoked_at
+        bigint replaced_by_id FK "self, nullable"
+    }
+
+    %% --------------------------------------------------------------- catalog
+    DEPARTMENT {
+        bigint id PK
+        string slug UK
+        string name_fa
+        int display_order
+    }
+    CATEGORY {
+        bigint id PK
+        int wp_term_id UK
+        string slug UK
+        bigint parent_id FK "self, nullable"
+        bigint department_id FK
+        bool is_archive_bucket
+    }
+    SKILL {
+        bigint id PK
+        string slug UK
+        bigint canonical_id FK "self, nullable"
+        json aliases
+        float demand_weight
+    }
+    TAG {
+        bigint id PK
+        int wp_term_id UK
+        string slug UK
+    }
+    COURSE {
+        bigint id PK
+        int wp_post_id UK
+        string slug
+        string content_hash
+        bigint department_id FK
+        string title_fa
+        string difficulty "none|beginner|intermediate|advanced"
+        string delivery_mode "in_person|online|hybrid|unknown"
+        decimal price_toman "nullable = unknown, never 0"
+        decimal sale_price_toman
+        bool is_curated
+        json curated_fields "protected from sync overwrite"
+        string status "active|archived|hidden|deleted|draft"
+        float popularity_score
+        string embedding_hash
+    }
+    SCHEDULE {
+        bigint id PK
+        bigint course_id FK
+        date start_date
+        string start_date_jalali "verbatim"
+        json weekdays
+    }
+    COURSE_MEDIA {
+        bigint id PK
+        bigint course_id FK
+        string kind "featured|gallery|attachment"
+        text url
+    }
+    COURSE_CATEGORY {
+        bigint course_id FK
+        bigint category_id FK
+        bool is_primary
+    }
+    COURSE_SKILL {
+        bigint course_id FK
+        bigint skill_id FK
+        float confidence
+        bool is_curated
+    }
+    COURSE_TAG {
+        bigint course_id FK
+        bigint tag_id FK
+    }
+
+    %% ---------------------------------------------------------- questionnaire
+    QUESTION {
+        bigint id PK
+        string key UK "stable, never renamed"
+        string type "single_choice|multi_choice|scale|free_text"
+        int display_order
+        json visible_when "branching predicate"
+        float weight
+    }
+    QUESTION_OPTION {
+        bigint id PK
+        bigint question_id FK
+        string value
+        json signals "→ recommender"
+    }
+    QUESTIONNAIRE_ANSWER {
+        bigint id PK
+        uuid session_id FK
+        string question_key
+        bigint question_id FK "nullable"
+        json selected_values
+        int revision "append-only"
+    }
+
+    %% -------------------------------------------------------- recommendations
+    RECOMMENDATION_RUN {
+        uuid id PK
+        uuid session_id FK
+        bigint user_id FK "nullable"
+        json profile_snapshot
+        json weights_snapshot
+        string engine_version
+        bool used_fallback
+    }
+    RECOMMENDATION_ITEM {
+        bigint id PK
+        uuid run_id FK
+        bigint course_id FK
+        smallint rank
+        float score "0..1, shown as match %"
+        json reason_codes
+    }
+    LEARNING_PATH {
+        bigint id PK
+        uuid run_id FK UK "1:1"
+        string title_fa
+        float total_hours
+        float estimated_weeks "null unless enough coverage"
+    }
+    LEARNING_PATH_STEP {
+        bigint id PK
+        bigint path_id FK
+        smallint step_number
+        bigint course_id FK "nullable — gap in catalogue"
+        bool is_optional
+    }
+    FEEDBACK {
+        bigint id PK
+        uuid session_id FK "nullable"
+        bigint user_id FK "nullable"
+        uuid run_id FK "nullable"
+        bigint course_id FK "nullable"
+        string kind "relevant|not_relevant|enrolled|rating|comment"
+        smallint rating
+        bool is_reviewed
+    }
+
+    %% ------------------------------------------------------------------ sync
+    SYNC_RUN {
+        bigint id PK
+        string strategy "wp_rest|wc_rest|scrape"
+        string trigger "scheduled|manual|webhook"
+        string status "running|success|partial|failed"
+        int courses_created
+        int courses_unchanged
+    }
+    SYNC_ITEM_LOG {
+        bigint id PK
+        bigint run_id FK
+        bigint course_id FK "nullable"
+        string action "created|updated|deleted|failed|restored"
+        json changed_fields
+    }
+    SYSTEM_SETTING {
+        bigint id PK
+        string key UK
+        json value
+        bigint updated_by_id FK
+    }
+    COURSE_VIEW_EVENT {
+        bigint id PK
+        bigint course_id FK "nullable"
+        string event_type "impression|detail_view|outbound_click|…"
+        datetime occurred_at
+    }
+
+    USER ||--o{ USER_SESSION : "may own"
+    USER ||--o{ REFRESH_TOKEN : has
+    REFRESH_TOKEN ||--o| REFRESH_TOKEN : "replaced by"
+
+    DEPARTMENT ||--o{ CATEGORY : groups
+    DEPARTMENT ||--o{ COURSE : groups
+    CATEGORY ||--o{ CATEGORY : "parent of"
+    SKILL ||--o{ SKILL : "canonical of"
+    COURSE ||--o{ COURSE_CATEGORY : ""
+    CATEGORY ||--o{ COURSE_CATEGORY : ""
+    COURSE ||--o{ COURSE_SKILL : ""
+    SKILL ||--o{ COURSE_SKILL : ""
+    COURSE ||--o{ COURSE_TAG : ""
+    TAG ||--o{ COURSE_TAG : ""
+    COURSE ||--o{ SCHEDULE : has
+    COURSE ||--o{ COURSE_MEDIA : has
+
+    QUESTION ||--o{ QUESTION_OPTION : has
+    QUESTION ||--o{ QUESTIONNAIRE_ANSWER : "answered via"
+    USER_SESSION ||--o{ QUESTIONNAIRE_ANSWER : gives
+
+    USER_SESSION ||--o{ RECOMMENDATION_RUN : requests
+    USER ||--o{ RECOMMENDATION_RUN : "may own"
+    RECOMMENDATION_RUN ||--o{ RECOMMENDATION_ITEM : contains
+    COURSE ||--o{ RECOMMENDATION_ITEM : "recommended as"
+    RECOMMENDATION_RUN ||--o| LEARNING_PATH : generates
+    LEARNING_PATH ||--o{ LEARNING_PATH_STEP : contains
+    COURSE ||--o{ LEARNING_PATH_STEP : "optional step"
+
+    USER_SESSION ||--o{ FEEDBACK : "may give"
+    USER ||--o{ FEEDBACK : "may give"
+    RECOMMENDATION_RUN ||--o{ FEEDBACK : about
+    COURSE ||--o{ FEEDBACK : about
+
+    USER ||--o{ SYNC_RUN : triggers
+    SYNC_RUN ||--o{ SYNC_ITEM_LOG : contains
+    COURSE ||--o{ SYNC_ITEM_LOG : concerns
+    USER ||--o{ SYSTEM_SETTING : updates
+    COURSE ||--o{ COURSE_VIEW_EVENT : "viewed in"

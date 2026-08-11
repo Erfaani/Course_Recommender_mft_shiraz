@@ -1,0 +1,42 @@
+%%{init: {'theme': 'neutral'}}%%
+flowchart TB
+    subgraph OptionA["Option A — Docker on a single VPS (preferred)"]
+        direction TB
+        UserA["Visitor"] --> NginxA["nginx container\nTLS, rate limits, cache"]
+        NginxA --> WebA["web (Next.js)"]
+        NginxA --> ApiA["api (Django + gunicorn)"]
+        ApiA --> PgA[("postgres container")]
+        ApiA --> VecA[("vector store volume")]
+        ApiA --> RedisA[("redis container")]
+        SchedA["scheduler container\nmanage.py run_scheduler"] --> PgA
+        SchedA -->|"polite HTTP"| WPA["mftshiraz.ir\n(unchanged WordPress)"]
+    end
+
+    subgraph OptionB["Option B — cPanel hosting only supports PHP/MySQL"]
+        direction TB
+        UserB["Visitor"] --> WPB["mftshiraz.ir\nWordPress on existing cPanel\n— untouched"]
+        WPB -.->|"REST API\nHTTPS, polite sync pull"| VPS
+
+        subgraph VPS["Separate VPS — full Docker stack"]
+            direction TB
+            NginxB["nginx"] --> WebB["Next.js"]
+            NginxB --> ApiB["Django REST API"]
+            ApiB --> PgB[("PostgreSQL")]
+            ApiB --> MLB["ML / recommendation\nengine + vector store"]
+        end
+
+        UserB -.->|"دوره مناسب خودت رو پیدا کن\n(linked from WordPress, or\na separate subdomain)"| NginxB
+    end
+
+    subgraph OptionC["cPanel with Python + Node.js + PostgreSQL + SSH + cron"]
+        direction TB
+        NginxC["cPanel-managed\nApache/nginx + SSL"] --> PassengerC["Passenger\npassenger_wsgi.py → Django"]
+        NginxC --> NodeC["cPanel Node.js App\nNext.js (standalone build)"]
+        PassengerC --> PgC[("cPanel PostgreSQL")]
+        CronC["cPanel Cron Jobs\n(replace the scheduler container)"] -->|"manage.py sync_courses\nreindex / refresh_popularity / prune"| PgC
+        CronC -->|"polite HTTP"| WPC["mftshiraz.ir\n(same account or separate)"]
+    end
+
+    style OptionA fill:#f5f6f8,stroke:#0b5cab
+    style OptionB fill:#ffffff,stroke:#6c757d
+    style OptionC fill:#ffffff,stroke:#6c757d

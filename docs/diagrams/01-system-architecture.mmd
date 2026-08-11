@@ -1,0 +1,37 @@
+%%{init: {'theme': 'neutral'}}%%
+flowchart TB
+    Browser["Browser (Persian, RTL)"]
+
+    subgraph Edge["nginx — TLS, rate limits, caching, CSP"]
+        Nginx["nginx"]
+    end
+
+    subgraph App["Docker Compose stack"]
+        Web["Next.js (web)\nBootstrap 5 UI"]
+        Api["Django + DRF (api)\ngunicorn, 2 workers"]
+        Scheduler["scheduler\nmanage.py run_scheduler\n(APScheduler BlockingScheduler)"]
+    end
+
+    subgraph Data["Data layer"]
+        Postgres[("PostgreSQL 17\n22 app tables + Django auth/admin")]
+        Vector[("Vector store\nChroma / FAISS")]
+        Redis[("Redis\ncache")]
+    end
+
+    WP["mftshiraz.ir\nWordPress + WooCommerce"]
+
+    Browser -->|HTTPS| Nginx
+    Nginx -->|"/ , /_next/*"| Web
+    Nginx -->|"/api/v1/*"| Api
+    Nginx -->|"/django-admin/*, /static/*"| Api
+    Web -->|"SSR fetches (internal)"| Api
+
+    Api --> Postgres
+    Api --> Vector
+    Api --> Redis
+
+    Scheduler -->|"sync · reindex · popularity · prune"| Postgres
+    Scheduler --> Vector
+    Scheduler -->|"polite HTTP\n≤4 concurrent, ≥250ms apart"| WP
+
+    style WP fill:#f5f6f8,stroke:#0b5cab
