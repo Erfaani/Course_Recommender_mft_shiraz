@@ -63,7 +63,7 @@ class RecommendationsView(APIView):
                 {
                     "run_id": str(bundle.run.id),
                     "items": [],
-                    "learning_path": None,
+                    "learning_paths": [],
                     "profile_completeness": bundle.profile.completeness,
                     "used_fallback": bundle.result.used_fallback,
                     "filtered_out_count": bundle.result.filtered_out_count,
@@ -98,18 +98,15 @@ class RecommendationsView(APIView):
                 }
             )
 
-        path_out = None
-        if bundle.plan is not None:
-            path_out = {
-                "title_fa": bundle.plan.title_fa,
-                "summary_fa": bundle.plan.summary_fa,
-                "total_hours": bundle.plan.total_hours,
+        paths_out = [
+            {
+                "title_fa": plan.title_fa,
+                "summary_fa": plan.summary_fa,
+                "total_hours": plan.total_hours,
                 "total_cost_toman": (
-                    int(bundle.plan.total_cost_toman)
-                    if bundle.plan.total_cost_toman is not None
-                    else None
+                    int(plan.total_cost_toman) if plan.total_cost_toman is not None else None
                 ),
-                "estimated_weeks": bundle.plan.estimated_weeks,
+                "estimated_weeks": plan.estimated_weeks,
                 "steps": [
                     {
                         "step_number": step.step_number,
@@ -119,9 +116,11 @@ class RecommendationsView(APIView):
                         "is_optional": step.is_optional,
                         "course": CourseCardSerializer(step.course).data if step.course else None,
                     }
-                    for step in bundle.plan.steps
+                    for step in plan.steps
                 ],
             }
+            for plan in bundle.plans
+        ]
 
         session.is_completed = True
         session.completed_at = now
@@ -131,7 +130,7 @@ class RecommendationsView(APIView):
             {
                 "run_id": str(bundle.run.id),
                 "items": items,
-                "learning_path": path_out,
+                "learning_paths": paths_out,
                 "profile_completeness": bundle.profile.completeness,
                 "used_fallback": bundle.result.used_fallback,
                 "filtered_out_count": bundle.result.filtered_out_count,

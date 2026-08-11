@@ -280,7 +280,7 @@ class LearningPathBuilder:
             return "این دوره پایه مسیر یادگیری شما را می‌سازد."
         if course.prerequisites:
             return "این دوره بر مهارت‌های مرحله‌های پیشین بنا شده است."
-        if course.difficulty is DifficultyLevel.ADVANCED:
+        if course.difficulty == DifficultyLevel.ADVANCED:
             return "پس از تسلط بر مراحل قبل، این دوره شما را به سطح پیشرفته می‌رساند."
         return "این مرحله مهارت‌های مرحله قبل را تکمیل می‌کند."
 

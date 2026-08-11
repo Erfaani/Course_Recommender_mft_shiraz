@@ -125,8 +125,8 @@ def passes_hard_filters(
         published delivery mode, and excluding them on absent data would discard
         a third of the catalogue. It is scored instead.
     """
-    if course.status is not CourseStatus.ACTIVE:
-        return FilterVerdict(False, f"status:{course.status.value}")
+    if course.status != CourseStatus.ACTIVE:
+        return FilterVerdict(False, f"status:{course.status}")
     if course.admin_hidden:
         return FilterVerdict(False, "admin_hidden")
     if course.deleted_at is not None:
@@ -165,14 +165,14 @@ def score_level_fit(course: Course, profile: UserProfile) -> tuple[float, Reason
             REASON_LEVEL_MATCH,
             "positive",
             1.0,
-            {"level": course.difficulty.value},
+            {"level": course.difficulty},
         )
     if gap == 1:
         return 0.8, Reason(
             REASON_LEVEL_STRETCH,
             "positive",
             0.8,
-            {"level": course.difficulty.value},
+            {"level": course.difficulty},
         )
     if gap == -1:
         # Below the user's level: safe, but unlikely to teach them much.
@@ -182,7 +182,7 @@ def score_level_fit(course: Course, profile: UserProfile) -> tuple[float, Reason
             REASON_LEVEL_TOO_ADVANCED,
             "negative",
             0.15,
-            {"level": course.difficulty.value, "gap": gap},
+            {"level": course.difficulty, "gap": gap},
         )
     return 0.25, None
 
@@ -237,7 +237,7 @@ def score_interest_match(
                     course.title_fa,
                     course.summary or "",
                     " ".join(course.keywords or []),
-                    " ".join(skill.name_fa for skill in course.skills),
+                    " ".join(skill.name_fa for skill in course.skills.all()),
                 ],
             )
         ),
@@ -245,7 +245,7 @@ def score_interest_match(
     )
     course_category_names = {
         normalize(c.name_fa, keep_newlines=False)
-        for c in course.categories
+        for c in course.categories.all()
         if c.name_fa not in NON_SUBJECT_CATEGORY_NAMES
     }
 
@@ -305,7 +305,7 @@ def score_delivery_fit(
     preference = profile.delivery_preference
     if preference is None or preference is DeliveryPreference.NO_PREFERENCE:
         return NEUTRAL, None
-    if course.delivery_mode is DeliveryMode.UNKNOWN:
+    if course.delivery_mode == DeliveryMode.UNKNOWN:
         return NEUTRAL, None
 
     wanted = (
@@ -313,12 +313,12 @@ def score_delivery_fit(
         if preference is DeliveryPreference.IN_PERSON
         else DeliveryMode.ONLINE
     )
-    if course.delivery_mode is wanted or course.delivery_mode is DeliveryMode.HYBRID:
+    if course.delivery_mode == wanted or course.delivery_mode == DeliveryMode.HYBRID:
         return 1.0, Reason(
             REASON_DELIVERY_MATCH,
             "positive",
             1.0,
-            {"mode": course.delivery_mode.value},
+            {"mode": course.delivery_mode},
         )
     # A stated mismatch is real evidence, but still only a soft penalty: the user
     # may accept it, and the caveat is shown to them.

@@ -30,6 +30,9 @@ EDITABLE_COURSE_FIELDS = {
     "sessions_count",
     "price_toman",
     "has_prerequisites",
+    "prerequisites",
+    "learning_objectives",
+    "instructor_name",
     "provides_certificate",
     "admin_hidden",
 }

@@ -17,6 +17,7 @@ all, so this costs nothing in the common case.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -43,13 +44,17 @@ class RecommendationBundle:
 
     run: RecommendationRun
     result: RecommendationResult
-    plan: LearningPathPlan | None
+    plans: list[LearningPathPlan]
     profile: UserProfile
     #: Persian explanation bullets keyed by course id.
     explanations: dict[int, list[str]]
 
 
 class RecommendationService:
+    #: Beyond this many separate roadmaps, a results page stops being
+    #: scannable and starts being a wall of timelines.
+    MAX_LEARNING_PATHS = 4
+
     def __init__(
         self,
         *,
@@ -164,11 +169,9 @@ class RecommendationService:
         if courses_to_update:
             Course.objects.bulk_update(courses_to_update, ["recommend_count"])
 
-        plan: LearningPathPlan | None = None
+        plans: list[LearningPathPlan] = []
         if include_learning_path and len(result.items) >= 2:
-            plan = self._paths.build([scored.course for scored in result.items], profile)
-            if plan is not None:
-                self._persist_path(run, plan)
+            plans = self._build_learning_paths(run, candidates, profile, result)
 
         session.last_activity_at = datetime.now(timezone.utc)
         session.save(update_fields=["last_activity_at"])
@@ -180,12 +183,62 @@ class RecommendationService:
             fallback=result.used_fallback,
         )
         return RecommendationBundle(
-            run=run, result=result, plan=plan, profile=profile, explanations=explanations
+            run=run, result=result, plans=plans, profile=profile, explanations=explanations
         )
 
-    def _persist_path(self, run: RecommendationRun, plan: LearningPathPlan) -> None:
+    def _build_learning_paths(
+        self,
+        run: RecommendationRun,
+        candidates: list[Course],
+        profile: UserProfile,
+        result: RecommendationResult,
+    ) -> list[LearningPathPlan]:
+        """Build one roadmap per selected interest, never mixing subjects.
+
+        A single path built from the overall top-N recommendations routinely
+        threads unrelated subjects together — a user who picked "هوش مصنوعی",
+        "برنامه‌نویسی" and "هنر" would see one "roadmap" alternating between
+        them as if each step built on the last. Instead, every selected
+        interest gets its own path, built from courses re-ranked for *that*
+        interest alone — reusing the full engine (hard filters, scoring,
+        dedup) with a profile narrowed to just this interest — so ordering
+        only ever implies a real pedagogical relationship.
+        """
+        if not profile.interests:
+            # No interest signal to split on (an incomplete session): fall
+            # back to one mixed path from the overall top matches rather than
+            # showing nothing.
+            plan = self._paths.build([scored.course for scored in result.items], profile)
+            if plan is None:
+                return []
+            self._persist_path(run, plan, interest=None, sort_order=0)
+            return [plan]
+
+        plans: list[LearningPathPlan] = []
+        for order, interest in enumerate(profile.interests[: self.MAX_LEARNING_PATHS]):
+            narrowed_profile = dataclasses.replace(profile, interests=(interest,))
+            narrowed_result = self._engine.recommend(candidates, narrowed_profile)
+            plan = self._paths.build(
+                [scored.course for scored in narrowed_result.items], narrowed_profile
+            )
+            if plan is None:
+                continue
+            self._persist_path(run, plan, interest=interest.value, sort_order=order)
+            plans.append(plan)
+        return plans
+
+    def _persist_path(
+        self,
+        run: RecommendationRun,
+        plan: LearningPathPlan,
+        *,
+        interest: str | None,
+        sort_order: int,
+    ) -> None:
         path = LearningPath.objects.create(
             run=run,
+            interest=interest,
+            sort_order=sort_order,
             title_fa=plan.title_fa,
             summary_fa=plan.summary_fa,
             total_hours=plan.total_hours,

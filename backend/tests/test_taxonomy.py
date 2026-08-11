@@ -7,15 +7,18 @@ does not match the user's interests at all.
 
 Every case below was found by running a real recommendation against the live
 catalogue and reading the explanations.
+
+Ported from the FastAPI build's ``backend/tests/test_taxonomy.py``. Import-path
+fixes only — no behavioural changes.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from app.domain.enums import InterestArea
-from app.nlp.persian import contains_term, normalize
-from app.recommender.taxonomy import (
+from common.enums import InterestArea
+from engine.nlp.persian import contains_term, normalize
+from engine.recommender.taxonomy import (
     GENERIC_TERM_DENYLIST,
     INTEREST_KEYWORDS,
     NON_SUBJECT_CATEGORY_NAMES,

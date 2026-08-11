@@ -5,6 +5,10 @@ mftshiraz.ir catalogue. Each one represents a real defect that produced wrong
 metadata, so these tests exist to stop them recurring — the docstrings record
 what actually went wrong, because the failure modes are not obvious from the
 code alone.
+
+Ported from the FastAPI build's ``backend/tests/test_extractors.py``. Both
+``engine/nlp/persian.py`` and ``sync/extractors.py`` make zero ORM/database
+calls, so the port here is import-path fixes only — no behavioural changes.
 """
 
 from __future__ import annotations
@@ -13,15 +17,15 @@ from decimal import Decimal
 
 import pytest
 
-from app.domain.enums import CourseFormat, DeliveryMode, DifficultyLevel
-from app.nlp.persian import (
+from common.enums import CourseFormat, DeliveryMode, DifficultyLevel
+from engine.nlp.persian import (
     contains_term,
     normalize,
     parse_persian_decimal,
     parse_persian_number,
     tokenize,
 )
-from app.sync.extractors import (
+from sync.extractors import (
     clean_rendered_field,
     extract_certificate,
     extract_course_format,

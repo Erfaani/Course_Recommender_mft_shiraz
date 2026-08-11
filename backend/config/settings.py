@@ -229,6 +229,12 @@ WEIGHT_CONTENT = env.float("WEIGHT_CONTENT", default=0.25)
 WEIGHT_RULE = env.float("WEIGHT_RULE", default=0.30)
 WEIGHT_POPULARITY = env.float("WEIGHT_POPULARITY", default=0.10)
 MIN_CONFIDENCE_THRESHOLD = env.float("MIN_CONFIDENCE_THRESHOLD", default=0.30)
+# Below this, the result page reads as broken rather than honestly sparse.
+# When the catalogue has more (hard-filter-passing) candidates than cleared
+# the confidence bar, the gap is padded with the next-best courses, clearly
+# labelled as lower-confidence rather than blended in silently. A true
+# empty/short state still occurs when the catalogue itself lacks candidates.
+RECOMMENDATION_MIN_RESULTS = env.int("RECOMMENDATION_MIN_RESULTS", default=3)
 
 # --------------------------------------------------------------- LLM provider
 

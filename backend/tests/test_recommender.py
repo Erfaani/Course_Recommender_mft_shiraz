@@ -5,15 +5,31 @@ not the same as bad**. The institute publishes duration for 7% of courses,
 delivery mode for 67% and prerequisites for 40%. If missing data scored as a poor
 fit, the catalogue would collapse to a handful of well-documented courses. These
 tests fail if that principle is ever broken.
+
+Ported from the FastAPI build's ``backend/tests/test_recommender.py``. The engine
+under test (``engine/recommender/*``) is confirmed duck-typed and framework-free —
+it only ever *reads* attributes off the objects passed to it, never issuing an
+ORM query itself. The old ``make_course()`` helper built a real SQLAlchemy
+``Course()`` and assigned relationship collections directly, which SQLAlchemy
+allows on a session-less instance but Django's M2M manager does not (it requires
+a saved primary key before ``.set()``/``.add()`` can be used, and there is no way
+to assign a plain list to a ``ManyToManyField``). Rather than persisting a real
+``catalog.models.Course`` for what are pure-function tests, ``make_course()``
+below builds a lightweight duck-typed ``FakeCourse`` exposing exactly the
+attributes ``engine/recommender/rules.py`` reads off a course. This is a cleaner
+design than the SQLAlchemy version: it fully decouples these pure-logic tests
+from the ORM, which is more honest given the engine is documented as
+framework-free.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 import pytest
 
-from app.domain.enums import (
+from common.enums import (
     BudgetBand,
     CourseStatus,
     DeliveryMode,
@@ -24,10 +40,9 @@ from app.domain.enums import (
     OutcomeType,
     WeeklyTimeBand,
 )
-from app.models.course import Category, Course
-from app.recommender.dedupe import course_family_key, deduplicate
-from app.recommender.profile import AnswerSet, UserProfile, build_profile
-from app.recommender.rules import (
+from engine.recommender.dedupe import course_family_key, deduplicate
+from engine.recommender.profile import AnswerSet, UserProfile, build_profile
+from engine.recommender.rules import (
     NEUTRAL,
     REASON_BUDGET_OVER,
     passes_hard_filters,
@@ -39,47 +54,97 @@ from app.recommender.rules import (
 )
 
 
-def make_course(**overrides) -> Course:
-    """Build an in-memory Course. No database involved.
+@dataclass(slots=True)
+class FakeCategory:
+    """Duck-typed stand-in for ``catalog.models.Category``.
+
+    ``score_interest_match`` only ever reads ``.name_fa`` off category objects.
+    """
+
+    name_fa: str
+    slug: str = ""
+
+
+@dataclass(slots=True)
+class FakeSkill:
+    """Duck-typed stand-in for ``catalog.models.Skill``.
+
+    ``score_interest_match`` only ever reads ``.name_fa`` off skill objects.
+    """
+
+    name_fa: str
+    slug: str = ""
+
+
+class _FakeRelatedManager(list):
+    """Minimal stand-in for Django's related manager: a list with ``.all()``.
+
+    Real ``catalog.models.Course.categories``/``.skills`` are Django
+    ``ManyRelatedManager`` objects, not plain lists — the engine calls
+    ``.all()`` on them (cheap, since ``load_candidates()`` prefetches both).
+    This keeps ``FakeCourse`` DB-free while matching that one-method contract.
+    """
+
+    def all(self) -> "_FakeRelatedManager":
+        return self
+
+
+@dataclass(slots=True)
+class FakeCourse:
+    """Duck-typed stand-in for ``catalog.models.Course``.
+
+    Exposes exactly the attributes ``engine/recommender/rules.py`` reads off a
+    course (verified by grepping ``course\\.`` across that module) — no more,
+    no less. No database, no Django model machinery: the recommender never
+    issues an ORM query, so it never notices the difference.
+
+    Field defaults mirror the old ``make_course()`` defaults, which in turn
+    mirror reality: most fields are unknown for most of the catalogue.
+    """
+
+    title_fa: str = "دوره تست"
+    summary: str | None = None
+    status: CourseStatus = CourseStatus.ACTIVE
+    admin_hidden: bool = False
+    deleted_at: object | None = None
+    difficulty: DifficultyLevel = DifficultyLevel.BEGINNER
+    difficulty_confidence: float = 0.0
+    delivery_mode: DeliveryMode = DeliveryMode.UNKNOWN
+    is_free: bool = False
+    price_toman: Decimal | None = None
+    sale_price_toman: Decimal | None = None
+    duration_hours: float | None = None
+    duration_weeks: float | None = None
+    sessions_count: int | None = None
+    session_length_hours: float | None = None
+    has_prerequisites: bool | None = None
+    provides_certificate: bool | None = None
+    certificate_name: str | None = None
+    keywords: list[str] = field(default_factory=list)
+    categories: _FakeRelatedManager = field(default_factory=_FakeRelatedManager)
+    skills: _FakeRelatedManager = field(default_factory=_FakeRelatedManager)
+
+    @property
+    def effective_price(self) -> Decimal | None:
+        """Mirrors ``catalog.models.Course.effective_price`` exactly."""
+        if self.is_free:
+            return Decimal(0)
+        if self.sale_price_toman is not None:
+            return self.sale_price_toman
+        return self.price_toman
+
+
+def make_course(**overrides) -> FakeCourse:
+    """Build an in-memory course. No database involved.
 
     The engine is a pure function of (profile, courses), which is what makes this
-    possible — and is why the defaults here mirror reality: most fields unknown.
+    possible — and is why the defaults mirror reality: most fields unknown.
     """
-    defaults = {
-        "id": 1,
-        "wp_post_id": 100,
-        "slug": "test-course",
-        "url": "https://mftshiraz.ir/product/test/",
-        "title_fa": "دوره تست",
-        "status": CourseStatus.ACTIVE,
-        "admin_hidden": False,
-        "deleted_at": None,
-        "difficulty": DifficultyLevel.BEGINNER,
-        "difficulty_confidence": 0.0,
-        "delivery_mode": DeliveryMode.UNKNOWN,
-        "is_free": False,
-        "price_toman": None,
-        "sale_price_toman": None,
-        "duration_hours": None,
-        "duration_weeks": None,
-        "sessions_count": None,
-        "session_length_hours": None,
-        "has_prerequisites": None,
-        "provides_certificate": None,
-        "keywords": [],
-        "learning_objectives": [],
-        "prerequisites": [],
-        "popularity_score": 0.0,
-        "summary": None,
-    }
-    course = Course()
-    for key, value in {**defaults, **overrides}.items():
-        setattr(course, key, value)
-    # Relationship collections must be assigned explicitly on a detached object.
-    course.categories = overrides.get("categories", [])
-    course.skills = overrides.get("skills", [])
-    course.tags = []
-    return course
+    for key in ("categories", "skills"):
+        value = overrides.get(key)
+        if value is not None and not hasattr(value, "all"):
+            overrides[key] = _FakeRelatedManager(value)
+    return FakeCourse(**overrides)
 
 
 class TestCohortDeduplication:

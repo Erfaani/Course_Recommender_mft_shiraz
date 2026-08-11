@@ -15,7 +15,7 @@ from django.db import models
 
 from accounts.models import User, UserSession
 from catalog.models import Course
-from common.enums import FeedbackKind
+from common.enums import FeedbackKind, InterestArea
 from common.models import TimestampedModel, UUIDPKModel
 
 
@@ -94,11 +94,23 @@ class RecommendationItem(TimestampedModel):
 
 
 class LearningPath(TimestampedModel):
-    """An ordered roadmap of courses generated alongside a recommendation run."""
+    """An ordered roadmap of courses generated alongside a recommendation run.
 
-    run = models.OneToOneField(
-        RecommendationRun, on_delete=models.CASCADE, related_name="learning_path"
+    One run produces one path **per selected interest** (a user who picked
+    "هوش مصنوعی", "برنامه‌نویسی" and "هنر" gets three distinct roadmaps), so
+    that a single path never threads unrelated subjects together as if one
+    followed pedagogically from the other. ``interest`` records which
+    interest a path was built for; ``None`` marks the fallback single mixed
+    path built when a profile carries no interest signal at all.
+    """
+
+    run = models.ForeignKey(
+        RecommendationRun, on_delete=models.CASCADE, related_name="learning_paths"
     )
+    interest = models.CharField(
+        max_length=32, choices=InterestArea.choices, null=True, blank=True
+    )
+    sort_order = models.SmallIntegerField(default=0)
     title_fa = models.CharField(max_length=255)
     summary_fa = models.TextField(null=True, blank=True)
     total_hours = models.FloatField(null=True, blank=True)
@@ -108,6 +120,7 @@ class LearningPath(TimestampedModel):
 
     class Meta:
         db_table = "learning_paths"
+        ordering = ["sort_order", "id"]
 
 
 class LearningPathStep(TimestampedModel):

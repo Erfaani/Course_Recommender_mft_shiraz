@@ -46,9 +46,10 @@ logger = structlog.get_logger(__name__)
 
 #: Bumped whenever scoring changes in a way that makes historical scores
 #: incomparable. Persisted on every run so analytics can segment by version.
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.1.0"
 
 REASON_SEMANTIC = "semantic_similarity"
+REASON_LOW_CONFIDENCE = "low_confidence"
 
 
 @dataclass(slots=True)
@@ -164,7 +165,7 @@ class RecommendationEngine:
                         course.summary or "",
                         " ".join(course.keywords or []),
                         " ".join(course.learning_objectives or []),
-                        " ".join(s.name_fa for s in course.skills),
+                        " ".join(s.name_fa for s in course.skills.all()),
                     ],
                 )
             ),
@@ -243,6 +244,33 @@ class RecommendationEngine:
                 alternates[representative.course.id] = [
                     alt.course for alt in group.alternates
                 ]
+
+        # A confidence-gated list can legitimately come back short (or empty)
+        # even when the catalogue holds plenty of other candidates — the
+        # profile just did not resemble them closely. Rather than leave the
+        # user with fewer than a useful minimum, fill the gap with the
+        # next-best courses that already passed the hard filters, but mark
+        # each one so the UI can say plainly that it is a weaker match rather
+        # than implying every card cleared the same bar.
+        min_results = min(limit, self._settings.RECOMMENDATION_MIN_RESULTS)
+        if len(selected) < min_results:
+            selected_ids = {item.course.id for item in selected}
+            for group in groups:
+                if len(selected) >= min_results:
+                    break
+                representative = group.representative
+                if representative.course.id in selected_ids:
+                    continue
+                representative.reasons = [
+                    *representative.reasons,
+                    Reason(REASON_LOW_CONFIDENCE, "negative", 0.0),
+                ]
+                selected.append(representative)
+                selected_ids.add(representative.course.id)
+                if group.alternates:
+                    alternates[representative.course.id] = [
+                        alt.course for alt in group.alternates
+                    ]
 
         duration_ms = int((time.perf_counter() - started) * 1000)
         logger.info(

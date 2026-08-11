@@ -115,6 +115,7 @@ REASON_TEMPLATES_FA: dict[str, str] = {
     "on_sale": "در حال حاضر {discount_percent} درصد تخفیف دارد.",
     "time_fit": "با زمان هفتگی که در اختیار دارید سازگار است.",
     "semantic_similarity": "محتوای آن به آنچه دنبال می‌کنید نزدیک است.",
+    "low_confidence": "تطابق این دوره با پاسخ‌های شما به‌اندازه موارد بالاتر قوی نیست، اما نزدیک‌ترین گزینه بعدی است.",
 }
 
 #: Persian labels for enum values interpolated into templates.
