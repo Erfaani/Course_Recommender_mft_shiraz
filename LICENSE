@@ -1,0 +1,159 @@
+PROPRIETARY SOFTWARE LICENCE — ALL RIGHTS RESERVED
+
+Copyright (c) 2026 Erfan Jouybar. All rights reserved.
+
+MFT Shiraz Course Recommendation Platform
+Contact for permission requests: erfanjouybar@gmail.com
+
+
+1. SUMMARY (non-binding, for convenience)
+
+   This source code is published so that it can be read and evaluated. It is
+   NOT open source. You may look at it. You may not use it, run it, copy it,
+   change it or redistribute it without written permission from the copyright
+   holder, granted in advance and in writing, on a case-by-case basis.
+
+   If you want to do anything with this project, ask. Requests are welcome and
+   are considered individually. Sections 2 to 9 are the binding terms.
+
+
+2. DEFINITIONS
+
+   "Software" means the source code, configuration, documentation, diagrams,
+   database schema, seed data, images and every other file contained in this
+   repository, together with any part of it.
+
+   "Licensor" means Erfan Jouybar, the copyright holder.
+
+   "You" means any individual or legal entity exercising any of the rights, or
+   attempting any of the acts, described in this licence.
+
+   "Written Permission" means a permission granted by the Licensor that is
+   given in advance, is specific to a named recipient, and is recorded in
+   writing — email from the address above is sufficient. Silence, absence of a
+   reply, public availability of this repository, a GitHub star, a fork made
+   through the GitHub interface, or any statement made by anyone other than the
+   Licensor does NOT constitute Written Permission.
+
+
+3. RESERVATION OF RIGHTS
+
+   The Software is protected by copyright law and international treaties. The
+   Licensor retains all right, title and interest in and to the Software,
+   including all intellectual property rights.
+
+   NO LICENCE, RIGHT OR INTEREST IS GRANTED BY THIS DOCUMENT EXCEPT AS
+   EXPRESSLY STATED IN SECTION 4. All rights not expressly granted are
+   reserved by the Licensor.
+
+   Publication of the Software in a publicly accessible repository is done for
+   the limited purposes stated in Section 4 only. It is not an offer of a
+   licence, it is not a dedication to the public domain, and it does not place
+   the Software under any open-source or free-software licence.
+
+
+4. WHAT YOU MAY DO WITHOUT ASKING
+
+   Subject to Section 5, and provided all copyright notices remain intact, you
+   may, without obtaining Written Permission:
+
+   (a) view and read the Software's source code and documentation through the
+       repository hosting service on which it is published;
+
+   (b) retain the incidental local copy that your web browser or the hosting
+       service creates for the sole purpose of (a);
+
+   (c) quote short excerpts for the purposes of commentary, review, teaching,
+       news reporting or academic citation, where such quotation is permitted
+       by applicable copyright law, provided the Software is attributed to the
+       Licensor and a link to this repository is given.
+
+   Nothing else is permitted without Written Permission.
+
+
+5. WHAT REQUIRES WRITTEN PERMISSION
+
+   Without prior Written Permission you may NOT, in whole or in part:
+
+   (a) use, execute, run, deploy, host or otherwise operate the Software, for
+       any purpose, whether commercial or non-commercial, whether in
+       production, staging, testing, evaluation or on a personal machine;
+
+   (b) copy, download, clone, mirror, archive or otherwise reproduce the
+       Software, except as permitted by Section 4(b);
+
+   (c) modify, adapt, translate, port or create derivative works based on the
+       Software;
+
+   (d) distribute, publish, sublicense, sell, rent, lease, lend or otherwise
+       transfer the Software or any derivative work to any third party;
+
+   (e) incorporate the Software, or any part of it, into any other project,
+       product, service or codebase;
+
+   (f) use the Software, or any part of it, as training data, fine-tuning data,
+       or retrieval material for any machine-learning or artificial-intelligence
+       model or system;
+
+   (g) reverse engineer, decompile or disassemble any compiled artefact built
+       from the Software, except to the extent that this restriction is
+       expressly prohibited by applicable law;
+
+   (h) remove, obscure or alter any copyright, trademark or attribution notice
+       contained in the Software.
+
+
+6. HOW TO REQUEST PERMISSION
+
+   Send a request by email to erfanjouybar@gmail.com describing who you are,
+   what you intend to do with the Software, and the intended scope and
+   duration.
+
+   The Licensor may grant, refuse or ignore any request, at sole discretion,
+   with or without reason. A grant applies only to the named recipient, only
+   to the acts expressly described in it, and only for the period it states.
+   It is personal, non-exclusive, non-transferable and non-sublicensable, and
+   may be revoked by the Licensor on written notice. A grant made to one
+   person creates no right or expectation for anyone else.
+
+
+7. TERMINATION
+
+   Any permission granted under Section 6 terminates automatically and without
+   notice if you breach any term of this licence. On termination, or on
+   revocation under Section 6, you must immediately cease all use of the
+   Software and destroy every copy in your possession or control.
+
+   Sections 3, 8 and 9 survive termination.
+
+
+8. THIRD-PARTY COMPONENTS, DATA AND TRADEMARKS
+
+   The Software depends on third-party open-source components that are neither
+   contained in nor licensed by this repository. Each such component is
+   governed by its own licence, granted by its own authors, and this licence
+   neither restricts nor extends those terms. Their presence as dependencies
+   does not make the Software open source.
+
+   "مجتمع فنی تهران", "MFT", "MFT Shiraz", the mftshiraz.ir domain, and all
+   course content, course titles, descriptions, imagery and branding belonging
+   to مجتمع فنی تهران — نمایندگی شیراز are the property of that institute and
+   are not licensed by this document. Written Permission from the Licensor
+   grants no right whatsoever in those materials; any such right must be
+   obtained from the institute directly.
+
+
+9. NO WARRANTY AND LIMITATION OF LIABILITY
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NONINFRINGEMENT.
+
+   TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE
+   LICENSOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+   ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+   CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+   The recommendations produced by the Software are generated automatically
+   and are informational only. They are not educational, career, financial or
+   professional advice, and no reliance should be placed on them.
