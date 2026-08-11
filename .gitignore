@@ -7,8 +7,11 @@
 # --- python ------------------------------------------------------------------
 __pycache__/
 *.py[cod]
-.venv/
-venv/
+# Any venv flavour, not just `.venv`: a `.venv312` sitting next to it once
+# escaped this file and staged ~880 MB of wheels for commit.
+.venv*/
+venv*/
+env/
 *.egg-info/
 .pytest_cache/
 .ruff_cache/
@@ -46,3 +49,8 @@ scripts/.testdb/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# --- README screenshots -------------------------------------------------------
+# docs/images/ IS tracked — it holds the README screenshots. The capture
+# harness that produces them is throwaway and is not.
+scripts/screenshots/

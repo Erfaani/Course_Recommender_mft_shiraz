@@ -33,7 +33,10 @@ sentence-transformers==3.*       # Local embedding models.
 # CPU-only torch keeps the image ~2 GB smaller than the CUDA build. Override
 # with a CUDA wheel only if the host actually has a GPU.
 torch==2.*
-hazm==0.10.*                     # Persian normalisation and stemming.
+# Persian normalisation and stemming. Must stay >=0.11: hazm 0.10.0 pins
+# `numpy==1.24.3` exactly, which has no Python 3.12 wheel and contradicts the
+# `numpy==2.*` below — that pairing made this file impossible to resolve.
+hazm==0.12.*
 numpy==2.*
 
 # --- vector store ------------------------------------------------------------
@@ -49,3 +52,9 @@ jdatetime==5.*                   # Jalali to Gregorian conversion for schedules.
 
 # --- observability -----------------------------------------------------------
 structlog==26.*
+
+# --- testing -------------------------------------------------------------
+# Pure-logic regression suite (engine/recommender, engine/nlp, sync/extractors)
+# has zero database dependency, matching the old FastAPI suite's property.
+pytest==8.*
+pytest-django==4.*
