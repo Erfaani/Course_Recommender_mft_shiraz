@@ -1,23 +1,9 @@
-import {
-  Award,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  ExternalLink,
-  Info,
-  Layers,
-  MapPin,
-  User,
-  Users,
-} from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { SiteFooter } from '@/components/landing/site-footer';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { TrackView } from '@/components/courses/track-view';
 import type { CourseDetail } from '@/lib/api';
 import {
@@ -95,31 +81,28 @@ export default async function CourseDetailPage({
   const nextSchedule = course.schedules[0];
 
   return (
-    <div className="min-h-dvh">
+    <div className="min-vh-100">
       {/* Records a detail view for analytics; renders nothing. */}
       <TrackView courseId={course.id} />
 
-      <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
-        <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-          <Link href="/" className="font-bold">
+      <header className="sticky-top border-bottom bg-white">
+        <nav className="container d-flex align-items-center justify-content-between" style={{ height: '4rem' }}>
+          <Link href="/" className="fw-bold text-decoration-none text-dark">
             مشاور هوشمند دوره‌ها
           </Link>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Button asChild size="sm" variant="outline">
-              <Link href="/courses">همه دوره‌ها</Link>
-            </Button>
-          </div>
+          <Link href="/courses" className="btn btn-outline-primary btn-sm">
+            همه دوره‌ها
+          </Link>
         </nav>
       </header>
 
-      <main id="main" className="mx-auto max-w-5xl px-4 py-10">
-        <nav aria-label="مسیر" className="text-sm text-muted-foreground">
-          <Link href="/" className="hover:text-foreground">
+      <main id="main" className="container py-5" style={{ maxWidth: '64rem' }}>
+        <nav aria-label="مسیر" className="small text-muted">
+          <Link href="/" className="link-secondary">
             خانه
           </Link>
           <span className="mx-2">/</span>
-          <Link href="/courses" className="hover:text-foreground">
+          <Link href="/courses" className="link-secondary">
             دوره‌ها
           </Link>
           {course.primary_category && (
@@ -127,7 +110,7 @@ export default async function CourseDetailPage({
               <span className="mx-2">/</span>
               <Link
                 href={`/courses?category=${encodeURIComponent(course.primary_category.slug)}`}
-                className="hover:text-foreground"
+                className="link-secondary"
               >
                 {course.primary_category.name_fa}
               </Link>
@@ -135,49 +118,37 @@ export default async function CourseDetailPage({
           )}
         </nav>
 
-        <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_20rem]">
+        <div className="row g-4 mt-1">
           {/* ------------------------------------------------------ main */}
-          <article>
-            <div className="flex flex-wrap items-center gap-2">
+          <article className="col-12 col-lg-8">
+            <div className="d-flex flex-wrap align-items-center gap-2">
               <Badge>{course.difficulty_label_fa}</Badge>
-              {course.delivery_mode !== 'unknown' && (
-                <Badge variant="secondary">{course.delivery_label_fa}</Badge>
-              )}
-              {course.has_prerequisites === false && (
-                <Badge variant="success">بدون پیش‌نیاز</Badge>
-              )}
+              {course.delivery_mode !== 'unknown' && <Badge variant="secondary">{course.delivery_label_fa}</Badge>}
+              {course.has_prerequisites === false && <Badge variant="success">بدون پیش‌نیاز</Badge>}
             </div>
 
-            <h1 className="mt-4 text-balance text-3xl font-bold leading-tight sm:text-4xl">
-              {course.title_fa}
-            </h1>
+            <h1 className="mt-3 fw-bold">{course.title_fa}</h1>
 
-            {course.summary && (
-              <p className="mt-4 text-pretty text-lg leading-relaxed text-muted-foreground">
-                {course.summary}
-              </p>
-            )}
+            {course.summary && <p className="mt-3 fs-5 text-muted">{course.summary}</p>}
 
             {course.image_url && (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={course.image_url}
                 alt={course.title_fa}
-                className="mt-8 aspect-video w-full rounded-[var(--radius)] border border-border object-cover"
+                className="mt-4 w-100 rounded-3 border"
+                style={{ aspectRatio: '16 / 9', objectFit: 'cover' }}
               />
             )}
 
             {course.learning_objectives.length > 0 && (
-              <section className="mt-10">
-                <h2 className="text-xl font-bold">در این دوره چه می‌آموزید؟</h2>
-                <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+              <section className="mt-5">
+                <h2 className="h4 fw-bold">در این دوره چه می‌آموزید؟</h2>
+                <ul className="list-unstyled row row-cols-1 row-cols-sm-2 g-2 mt-2">
                   {course.learning_objectives.map((objective) => (
-                    <li key={objective} className="flex items-start gap-2.5">
-                      <CheckCircle2
-                        className="mt-0.5 size-4 shrink-0 text-success"
-                        aria-hidden
-                      />
-                      <span className="text-sm leading-relaxed">{objective}</span>
+                    <li key={objective} className="col d-flex align-items-start gap-2 small">
+                      <i className="bi bi-check-circle-fill text-success mt-1 flex-shrink-0" aria-hidden />
+                      <span>{objective}</span>
                     </li>
                   ))}
                 </ul>
@@ -185,26 +156,23 @@ export default async function CourseDetailPage({
             )}
 
             {course.prerequisites.length > 0 && (
-              <section className="mt-10">
-                <h2 className="text-xl font-bold">پیش‌نیازها</h2>
-                <ul className="mt-4 space-y-2">
+              <section className="mt-5">
+                <h2 className="h4 fw-bold">پیش‌نیازها</h2>
+                <ul className="mt-2 small">
                   {course.prerequisites.map((item) => (
-                    <li key={item} className="flex items-start gap-2.5 text-sm leading-relaxed">
-                      <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                      {item}
-                    </li>
+                    <li key={item}>{item}</li>
                   ))}
                 </ul>
               </section>
             )}
 
             {course.target_audience.length > 0 && (
-              <section className="mt-10">
-                <h2 className="text-xl font-bold">این دوره برای چه کسانی است؟</h2>
-                <ul className="mt-4 space-y-2">
+              <section className="mt-5">
+                <h2 className="h4 fw-bold">این دوره برای چه کسانی است؟</h2>
+                <ul className="list-unstyled mt-2 d-flex flex-column gap-2">
                   {course.target_audience.map((item) => (
-                    <li key={item} className="flex items-start gap-2.5 text-sm leading-relaxed">
-                      <Users className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <li key={item} className="d-flex align-items-start gap-2 small">
+                      <i className="bi bi-people text-muted mt-1 flex-shrink-0" aria-hidden />
                       {item}
                     </li>
                   ))}
@@ -213,22 +181,22 @@ export default async function CourseDetailPage({
             )}
 
             {course.description_text && (
-              <section className="mt-10">
-                <h2 className="text-xl font-bold">توضیحات دوره</h2>
-                {/* `whitespace-pre-line` preserves the paragraph structure the
+              <section className="mt-5">
+                <h2 className="h4 fw-bold">توضیحات دوره</h2>
+                {/* `white-space: pre-line` preserves the paragraph structure the
                     extractor deliberately kept when converting HTML to text. */}
-                <div className="mt-4 whitespace-pre-line text-pretty text-sm leading-loose text-muted-foreground">
+                <div className="mt-2 small text-muted" style={{ whiteSpace: 'pre-line', lineHeight: 2 }}>
                   {course.description_text}
                 </div>
               </section>
             )}
 
             {course.skills.length > 0 && (
-              <section className="mt-10">
-                <h2 className="text-xl font-bold">مهارت‌های این دوره</h2>
-                <div className="mt-4 flex flex-wrap gap-2">
+              <section className="mt-5">
+                <h2 className="h4 fw-bold">مهارت‌های این دوره</h2>
+                <div className="d-flex flex-wrap gap-2 mt-2">
                   {course.skills.map((skill) => (
-                    <Badge key={skill.slug} variant="outline">
+                    <Badge key={skill.slug} variant="light">
                       {skill.name_fa}
                     </Badge>
                   ))}
@@ -238,51 +206,43 @@ export default async function CourseDetailPage({
           </article>
 
           {/* ---------------------------------------------------- sidebar */}
-          <aside className="lg:sticky lg:top-24 lg:self-start">
-            <div className="surface p-6">
+          <aside className="col-12 col-lg-4">
+            <div className="card p-4 sticky-lg-top" style={{ top: '6rem' }}>
               {price !== null ? (
                 <div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-extrabold">{formatPrice(price)}</span>
-                    {discount !== null && (
-                      <Badge variant="destructive">
-                        {toPersianDigits(discount)}٪
-                      </Badge>
-                    )}
+                  <div className="d-flex align-items-baseline gap-2">
+                    <span className="fs-3 fw-bold">{formatPrice(price)}</span>
+                    {discount !== null && <Badge variant="danger">{toPersianDigits(discount)}٪</Badge>}
                   </div>
                   {discount !== null && course.price_toman && (
-                    <p className="mt-1 text-sm text-muted-foreground line-through">
+                    <p className="small text-muted text-decoration-line-through mb-0 mt-1">
                       {formatPrice(course.price_toman)}
                     </p>
                   )}
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">
+                <p className="small text-muted mb-0">
                   قیمت این دوره اعلام نشده است. برای اطلاع از هزینه با آموزشگاه
                   تماس بگیرید.
                 </p>
               )}
 
-              <Button asChild className="mt-5 w-full" size="lg">
-                <a href={course.url} target="_blank" rel="noopener noreferrer">
-                  ثبت‌نام در سایت آموزشگاه
-                  <ExternalLink className="size-4" aria-hidden />
-                </a>
-              </Button>
+              <a href={course.url} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-lg w-100 mt-3">
+                ثبت‌نام در سایت آموزشگاه
+                <i className="bi bi-box-arrow-up-left ms-2" aria-hidden />
+              </a>
 
-              <dl className="mt-6 space-y-3.5 border-t border-border pt-5 text-sm">
-                <Fact icon={Layers} label="سطح" value={course.difficulty_label_fa} />
-                {duration && <Fact icon={Clock} label="مدت" value={duration} />}
-                {sessions && <Fact icon={Calendar} label="جلسات" value={sessions} />}
+              <dl className="d-flex flex-column gap-2 border-top mt-4 pt-3 small mb-0">
+                <Fact icon="layers" label="سطح" value={course.difficulty_label_fa} />
+                {duration && <Fact icon="clock" label="مدت" value={duration} />}
+                {sessions && <Fact icon="calendar3" label="جلسات" value={sessions} />}
                 {course.delivery_mode !== 'unknown' && (
-                  <Fact icon={MapPin} label="برگزاری" value={course.delivery_label_fa} />
+                  <Fact icon="geo-alt" label="برگزاری" value={course.delivery_label_fa} />
                 )}
-                {course.instructor_name && (
-                  <Fact icon={User} label="مدرس" value={course.instructor_name} />
-                )}
+                {course.instructor_name && <Fact icon="person" label="مدرس" value={course.instructor_name} />}
                 {(course.min_age || course.max_age) && (
                   <Fact
-                    icon={Users}
+                    icon="people"
                     label="سن"
                     value={
                       course.min_age && course.max_age
@@ -293,21 +253,15 @@ export default async function CourseDetailPage({
                     }
                   />
                 )}
-                {course.provides_certificate && (
-                  <Fact icon={Award} label="گواهی" value="ارائه می‌شود" />
-                )}
+                {course.provides_certificate && <Fact icon="award" label="گواهی" value="ارائه می‌شود" />}
               </dl>
 
               {nextSchedule && (
-                <div className="mt-5 border-t border-border pt-5 text-sm">
-                  <h3 className="font-semibold">زمان‌بندی</h3>
-                  <ul className="mt-2 space-y-1 text-muted-foreground">
-                    {nextSchedule.start_date_jalali && (
-                      <li>شروع: {nextSchedule.start_date_jalali}</li>
-                    )}
-                    {formatWeekdays(nextSchedule.weekdays) && (
-                      <li>روزها: {formatWeekdays(nextSchedule.weekdays)}</li>
-                    )}
+                <div className="border-top mt-3 pt-3 small">
+                  <h3 className="fw-semibold h6">زمان‌بندی</h3>
+                  <ul className="list-unstyled text-muted mb-0 mt-1">
+                    {nextSchedule.start_date_jalali && <li>شروع: {nextSchedule.start_date_jalali}</li>}
+                    {formatWeekdays(nextSchedule.weekdays) && <li>روزها: {formatWeekdays(nextSchedule.weekdays)}</li>}
                     {nextSchedule.start_time && nextSchedule.end_time && (
                       <li>
                         ساعت: {toPersianDigits(nextSchedule.start_time)} تا{' '}
@@ -319,20 +273,18 @@ export default async function CourseDetailPage({
               )}
 
               {/* Sets expectations honestly: extracted data can lag the source. */}
-              <p className="mt-5 flex items-start gap-2 border-t border-border pt-5 text-xs leading-relaxed text-muted-foreground">
-                <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <p className="d-flex align-items-start gap-2 border-top mt-3 pt-3 text-muted mb-0" style={{ fontSize: '0.75rem' }}>
+                <i className="bi bi-info-circle mt-1 flex-shrink-0" aria-hidden />
                 اطلاعات این صفحه از سایت رسمی آموزشگاه استخراج شده و ممکن است
                 تغییر کند. برای اطلاعات قطعی، صفحه رسمی دوره را ببینید.
               </p>
             </div>
 
-            <div className="surface mt-5 p-6 text-center">
-              <p className="text-sm text-muted-foreground">
-                مطمئن نیستید این دوره مناسب شماست؟
-              </p>
-              <Button asChild variant="outline" className="mt-3 w-full">
-                <Link href="/wizard">یافتن دوره مناسب</Link>
-              </Button>
+            <div className="card mt-3 p-4 text-center">
+              <p className="small text-muted mb-0">مطمئن نیستید این دوره مناسب شماست؟</p>
+              <Link href="/wizard" className="btn btn-outline-primary w-100 mt-3">
+                یافتن دوره مناسب
+              </Link>
             </div>
           </aside>
         </div>
@@ -343,22 +295,14 @@ export default async function CourseDetailPage({
   );
 }
 
-function Fact({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string;
-}) {
+function Fact({ icon, label, value }: { icon: string; label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <dt className="flex items-center gap-2 text-muted-foreground">
-        <Icon className="size-4" />
+    <div className="d-flex align-items-center justify-content-between gap-3">
+      <dt className="d-flex align-items-center gap-2 text-muted fw-normal">
+        <i className={`bi bi-${icon}`} aria-hidden />
         {label}
       </dt>
-      <dd className="font-medium">{value}</dd>
+      <dd className="fw-medium mb-0">{value}</dd>
     </div>
   );
 }

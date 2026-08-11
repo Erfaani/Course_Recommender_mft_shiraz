@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { Wizard } from '@/components/wizard/wizard';
 
 export const metadata: Metadata = {
@@ -14,17 +13,16 @@ export const metadata: Metadata = {
 
 export default function WizardPage() {
   return (
-    <div className="min-h-dvh">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-          <Link href="/" className="font-bold">
+    <div className="min-vh-100">
+      <header className="sticky-top border-bottom bg-white">
+        <div className="container d-flex align-items-center justify-content-between" style={{ height: '4rem' }}>
+          <Link href="/" className="fw-bold text-decoration-none text-dark">
             مشاور هوشمند دوره‌ها
           </Link>
-          <ThemeToggle />
         </div>
       </header>
 
-      <main id="main" className="px-4 py-12 sm:py-16">
+      <main id="main" className="container py-5">
         <Wizard />
       </main>
     </div>

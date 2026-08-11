@@ -1,24 +1,11 @@
 'use client';
 
-import {
-  BookOpen,
-  BrainCircuit,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  MessageSquare,
-  RefreshCw,
-  ScrollText,
-  Settings,
-  X,
-} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 
 import { AdminLogin } from '@/components/admin/admin-login';
 import { Button } from '@/components/ui/button';
-import { ThemeToggle } from '@/components/ui/theme-toggle';
 import {
   adminApi,
   getAdminToken,
@@ -30,19 +17,20 @@ import { cn } from '@/lib/utils';
 interface NavItem {
   href: string;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
+  /** Bootstrap Icons class suffix, e.g. `bi-book`. */
+  icon: string;
   /** Match the path exactly. Needed for `/admin`, which prefixes every child. */
   exact?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: '/admin', label: 'داشبورد', icon: LayoutDashboard, exact: true },
-  { href: '/admin/courses', label: 'مدیریت دوره‌ها', icon: BookOpen },
-  { href: '/admin/sync', label: 'همگام‌سازی', icon: RefreshCw },
-  { href: '/admin/insights', label: 'تحلیل هوشمند', icon: BrainCircuit },
-  { href: '/admin/feedback', label: 'بازخورد کاربران', icon: MessageSquare },
-  { href: '/admin/logs', label: 'گزارش‌های سیستم', icon: ScrollText },
-  { href: '/admin/settings', label: 'تنظیمات', icon: Settings },
+  { href: '/admin', label: 'داشبورد', icon: 'bi-speedometer2', exact: true },
+  { href: '/admin/courses', label: 'مدیریت دوره‌ها', icon: 'bi-book' },
+  { href: '/admin/sync', label: 'همگام‌سازی', icon: 'bi-arrow-clockwise' },
+  { href: '/admin/insights', label: 'تحلیل هوشمند', icon: 'bi-cpu' },
+  { href: '/admin/feedback', label: 'بازخورد کاربران', icon: 'bi-chat-square-text' },
+  { href: '/admin/logs', label: 'گزارش‌های سیستم', icon: 'bi-file-text' },
+  { href: '/admin/settings', label: 'تنظیمات', icon: 'bi-gear' },
 ];
 
 /**
@@ -93,9 +81,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (isChecking) {
     return (
-      <div className="grid min-h-dvh place-items-center">
-        <div className="skeleton size-12 rounded-full" />
-        <span className="sr-only">در حال بررسی نشست</span>
+      <div className="min-vh-100 d-grid" style={{ placeItems: 'center' }}>
+        <div className="spinner-border text-primary" role="status">
+          <span className="visually-hidden">در حال بررسی نشست</span>
+        </div>
       </div>
     );
   }
@@ -110,101 +99,96 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-dvh bg-muted/30">
+    <div className="admin-shell min-vh-100 bg-light">
       {/* Mobile drawer backdrop. */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+          className="offcanvas-backdrop show d-lg-none"
           onClick={() => setSidebarOpen(false)}
           aria-hidden
         />
       )}
 
       <aside
-        className={cn(
-          'fixed inset-y-0 z-50 w-64 border-e border-border bg-background transition-transform duration-200',
-          // In RTL the sidebar sits on the right, so it slides out to the right.
-          'end-0 lg:translate-x-0',
-          sidebarOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0',
-        )}
+        className={cn('offcanvas-end offcanvas-lg bg-white', sidebarOpen && 'show')}
+        style={{ width: '16rem' }}
+        tabIndex={-1}
       >
-        <div className="flex h-16 items-center justify-between border-b border-border px-5">
-          <span className="font-bold">پنل مدیریت</span>
+        <div className="offcanvas-header border-bottom">
+          <span className="fw-bold">پنل مدیریت</span>
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden"
+            className="btn-close d-lg-none"
             aria-label="بستن منو"
-          >
-            <X className="size-5" />
-          </button>
+          />
         </div>
 
-        <nav className="space-y-1 p-3" aria-label="منوی مدیریت">
-          {visibleNav.map((item) => {
-            const isActive = item.exact
-              ? pathname === item.href
-              : pathname.startsWith(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-current={isActive ? 'page' : undefined}
-                className={cn(
-                  'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                )}
-              >
-                <item.icon className="size-4 shrink-0" aria-hidden />
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
+        <div className="offcanvas-body d-flex flex-column p-0">
+          <nav className="flex-grow-1 p-2" aria-label="منوی مدیریت">
+            <ul className="list-unstyled d-flex flex-column gap-1 mb-0">
+              {visibleNav.map((item) => {
+                const isActive = item.exact
+                  ? pathname === item.href
+                  : pathname.startsWith(item.href);
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={cn(
+                        'd-flex align-items-center gap-2 rounded-3 px-3 py-2 text-decoration-none small fw-medium',
+                        isActive ? 'bg-primary text-white' : 'text-muted',
+                      )}
+                    >
+                      <i className={`bi ${item.icon} flex-shrink-0`} aria-hidden />
+                      {item.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
 
-        <div className="absolute inset-x-0 bottom-0 border-t border-border p-3">
-          <div className="px-3 py-2 text-xs text-muted-foreground">
-            <p className="truncate font-medium text-foreground">{user.email}</p>
-            <p className="mt-0.5">
-              {user.role === 'admin' ? 'مدیر سیستم' : 'ویراستار'}
-            </p>
+          <div className="border-top p-3">
+            <div className="px-1 small text-muted">
+              <p className="text-truncate fw-medium text-body mb-0">{user.email}</p>
+              <p className="mt-1 mb-0">{user.role === 'admin' ? 'مدیر سیستم' : 'ویراستار'}</p>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="mt-2 w-100 justify-content-start"
+              onClick={async () => {
+                await adminApi.logout();
+                setUser(null);
+              }}
+            >
+              <i className="bi bi-box-arrow-right" aria-hidden />
+              خروج
+            </Button>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mt-1 w-full justify-start"
-            onClick={async () => {
-              await adminApi.logout();
-              setUser(null);
-            }}
-          >
-            <LogOut className="size-4" aria-hidden />
-            خروج
-          </Button>
         </div>
       </aside>
 
-      <div className="lg:me-64">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-background/80 px-4 backdrop-blur">
+      <div className="admin-content">
+        <header className="sticky-top d-flex align-items-center justify-content-between border-bottom bg-white px-3" style={{ height: '4rem', zIndex: 1030 }}>
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
-            className="lg:hidden"
+            className="btn btn-light border-0 d-lg-none"
             aria-label="باز کردن منو"
           >
-            <Menu className="size-5" />
+            <i className="bi bi-list fs-5" aria-hidden />
           </button>
-          <div className="flex items-center gap-2">
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/">مشاهده سایت</Link>
-            </Button>
-            <ThemeToggle />
+          <div className="d-flex align-items-center gap-2 ms-auto">
+            <Link href="/" className="btn btn-light border-0 btn-sm">
+              مشاهده سایت
+            </Link>
           </div>
         </header>
 
-        <main id="main" className="p-4 sm:p-6 lg:p-8">
+        <main id="main" className="p-3 p-sm-4 p-lg-5">
           {children}
         </main>
       </div>

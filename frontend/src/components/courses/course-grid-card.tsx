@@ -1,6 +1,3 @@
-'use client';
-
-import { Award, Clock, Layers } from 'lucide-react';
 import Link from 'next/link';
 
 import { Badge } from '@/components/ui/badge';
@@ -22,9 +19,9 @@ export function CourseGridCard({ course }: { course: CourseCard }) {
   return (
     <Link
       href={`/courses/${encodeURIComponent(course.slug)}`}
-      className="surface-interactive flex flex-col overflow-hidden"
+      className="card h-100 text-decoration-none text-body shadow-sm"
     >
-      <div className="relative">
+      <div className="position-relative">
         {course.image_url ? (
           /* eslint-disable-next-line @next/next/no-img-element -- served from the
              institute's WordPress host; see next.config.mjs remotePatterns. */
@@ -32,66 +29,71 @@ export function CourseGridCard({ course }: { course: CourseCard }) {
             src={course.image_url}
             alt={course.title_fa}
             loading="lazy"
-            className="h-40 w-full object-cover"
+            className="card-img-top"
+            style={{ height: '10rem', objectFit: 'cover' }}
           />
         ) : (
-          <div className="grid h-40 w-full place-items-center bg-gradient-to-br from-primary/10 to-accent">
-            <Layers className="size-8 text-primary/40" aria-hidden />
+          <div className="d-grid bg-light" style={{ height: '10rem', placeItems: 'center' }}>
+            <i className="bi bi-layers text-primary opacity-50" style={{ fontSize: '2rem' }} aria-hidden />
           </div>
         )}
         {discount !== null && (
-          <Badge variant="destructive" className="absolute end-3 top-3">
+          <Badge variant="danger" className="position-absolute top-0 end-0 m-2">
             {toPersianDigits(discount)}٪ تخفیف
           </Badge>
         )}
       </div>
 
-      <div className="flex flex-1 flex-col p-4">
+      <div className="card-body d-flex flex-column">
         {course.primary_category && (
-          <span className="text-xs font-medium text-primary">
-            {course.primary_category.name_fa}
-          </span>
+          <span className="text-primary small fw-medium">{course.primary_category.name_fa}</span>
         )}
-        <h3 className="mt-1 line-clamp-2 text-pretty font-bold leading-snug">
+        <h3
+          className="h6 fw-bold mt-1 mb-0"
+          style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
+        >
           {course.title_fa}
         </h3>
 
         {course.summary && (
-          <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
+          <p
+            className="small text-muted mt-2 mb-0"
+            style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
+          >
             {course.summary}
           </p>
         )}
 
         {/* Facts render only when the institute actually published them. */}
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <div className="d-flex flex-wrap align-items-center gap-3 small text-muted mt-2">
           <span>{course.difficulty_label_fa}</span>
           {duration && (
-            <span className="flex items-center gap-1">
-              <Clock className="size-3.5" aria-hidden />
+            <span className="d-flex align-items-center gap-1">
+              <i className="bi bi-clock" aria-hidden />
               {duration}
             </span>
           )}
           {course.provides_certificate && (
-            <span className="flex items-center gap-1 text-success">
-              <Award className="size-3.5" aria-hidden />
+            <span className="d-flex align-items-center gap-1 text-success">
+              <i className="bi bi-award" aria-hidden />
               گواهی
             </span>
           )}
         </div>
 
-        <div className="mt-auto flex items-baseline gap-2 pt-4">
+        <div className="mt-auto pt-3">
           {price !== null ? (
             <>
-              <span className="font-bold">{formatPriceCompact(price)}</span>
+              <span className="fw-bold">{formatPriceCompact(price)}</span>
               {discount !== null && course.price_toman && (
-                <span className="text-xs text-muted-foreground line-through">
+                <span className="ms-2 small text-muted text-decoration-line-through">
                   {formatPriceCompact(course.price_toman)}
                 </span>
               )}
             </>
           ) : (
             // Never render an unknown price as zero.
-            <span className="text-sm text-muted-foreground">برای قیمت تماس بگیرید</span>
+            <span className="small text-muted">برای قیمت تماس بگیرید</span>
           )}
         </div>
       </div>

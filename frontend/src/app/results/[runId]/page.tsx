@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { ResultsView } from '@/components/recommendation/results-view';
-import { ThemeToggle } from '@/components/ui/theme-toggle';
+import { NewQuestionnaireLink } from '@/components/wizard/new-questionnaire-link';
 
 export const metadata: Metadata = {
   title: 'دوره‌های پیشنهادی شما',
@@ -20,25 +20,17 @@ export default async function ResultsPage({
   const { runId } = await params;
 
   return (
-    <div className="min-h-dvh">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
-          <Link href="/" className="font-bold">
+    <div className="min-vh-100">
+      <header className="sticky-top border-bottom bg-white">
+        <div className="container d-flex align-items-center justify-content-between" style={{ height: '4rem' }}>
+          <Link href="/" className="fw-bold text-decoration-none text-dark">
             مشاور هوشمند دوره‌ها
           </Link>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/wizard"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground"
-            >
-              پرسشنامه جدید
-            </Link>
-            <ThemeToggle />
-          </div>
+          <NewQuestionnaireLink className="small text-muted text-decoration-none" />
         </div>
       </header>
 
-      <main id="main" className="mx-auto max-w-5xl px-4 py-10 sm:py-14">
+      <main id="main" className="container py-5" style={{ maxWidth: '75rem' }}>
         <ResultsView runId={runId} />
       </main>
     </div>

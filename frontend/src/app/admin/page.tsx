@@ -1,14 +1,5 @@
 'use client';
 
-import {
-  AlertTriangle,
-  BookOpen,
-  ClipboardCheck,
-  Database,
-  RefreshCw,
-  ThumbsUp,
-  Users,
-} from 'lucide-react';
 import Link from 'next/link';
 import useSWR from 'swr';
 
@@ -35,9 +26,11 @@ export default function AdminDashboardPage() {
 
   if (isLoading) {
     return (
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+      <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3 placeholder-glow" aria-busy="true">
         {Array.from({ length: 8 }).map((_, index) => (
-          <div key={index} className="skeleton h-28" />
+          <div key={index} className="col">
+            <span className="placeholder col-12 rounded-3 d-block" style={{ height: '7rem' }} />
+          </div>
         ))}
       </div>
     );
@@ -45,9 +38,9 @@ export default function AdminDashboardPage() {
 
   if (error || !data) {
     return (
-      <div className="surface p-8 text-center">
-        <p className="text-muted-foreground">بارگذاری آمار ناموفق بود.</p>
-        <Button className="mt-4" onClick={() => mutate()}>
+      <div className="card p-5 text-center">
+        <p className="text-muted mb-0">بارگذاری آمار ناموفق بود.</p>
+        <Button className="mt-3 mx-auto" onClick={() => mutate()}>
           تلاش دوباره
         </Button>
       </div>
@@ -60,135 +53,155 @@ export default function AdminDashboardPage() {
       : 0;
 
   return (
-    <div className="space-y-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <div className="d-flex flex-column gap-4">
+      <header className="d-flex flex-wrap align-items-center justify-content-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">داشبورد</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <h1 className="fs-4 fw-bold mb-0">داشبورد</h1>
+          <p className="mt-1 small text-muted mb-0">
             وضعیت کلی سامانه و کیفیت داده‌های استخراج‌شده
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => mutate()}>
-          <RefreshCw className="size-4" aria-hidden />
+          <i className="bi bi-arrow-clockwise" aria-hidden />
           به‌روزرسانی
         </Button>
       </header>
 
       {/* --- catalogue ------------------------------------------------- */}
       <section>
-        <h2 className="text-sm font-semibold text-muted-foreground">فهرست دوره‌ها</h2>
-        <div className="mt-3 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="دوره‌های فعال" value={data.active_courses} icon={BookOpen} />
-          <StatCard
-            label="برگزار شده (آرشیو)"
-            value={data.archived_courses}
-            hint="در پیشنهادها نمایش داده نمی‌شود"
-          />
-          <StatCard
-            label="در نمایه معنایی"
-            value={data.vector_index_size}
-            icon={Database}
-            hint={
-              data.vector_index_size < data.active_courses
-                ? 'کمتر از دوره‌های فعال — بازسازی نمایه لازم است'
-                : undefined
-            }
-            tone={data.vector_index_size < data.active_courses ? 'warning' : 'default'}
-          />
-          <StatCard label="کل دوره‌ها" value={data.total_courses} />
+        <h2 className="small fw-semibold text-muted">فهرست دوره‌ها</h2>
+        <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3 mt-1">
+          <div className="col">
+            <StatCard label="دوره‌های فعال" value={data.active_courses} icon="bi-book" />
+          </div>
+          <div className="col">
+            <StatCard
+              label="برگزار شده (آرشیو)"
+              value={data.archived_courses}
+              hint="در پیشنهادها نمایش داده نمی‌شود"
+            />
+          </div>
+          <div className="col">
+            <StatCard
+              label="در نمایه معنایی"
+              value={data.vector_index_size}
+              icon="bi-database"
+              hint={
+                data.vector_index_size < data.active_courses
+                  ? 'کمتر از دوره‌های فعال — بازسازی نمایه لازم است'
+                  : undefined
+              }
+              tone={data.vector_index_size < data.active_courses ? 'warning' : 'default'}
+            />
+          </div>
+          <div className="col">
+            <StatCard label="کل دوره‌ها" value={data.total_courses} />
+          </div>
         </div>
       </section>
 
       {/* --- data quality: the actionable section ---------------------- */}
       <section>
-        <h2 className="text-sm font-semibold text-muted-foreground">کیفیت داده</h2>
-        <div className="mt-3 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          <StatCard
-            label="نیازمند بازبینی"
-            value={data.courses_needing_curation}
-            icon={ClipboardCheck}
-            tone={curationShare > 50 ? 'warning' : 'default'}
-            hint={`${formatPercent(curationShare)} از دوره‌های فعال`}
-          />
-          <StatCard
-            label="بدون قیمت"
-            value={data.courses_missing_price}
-            icon={AlertTriangle}
-            tone={data.courses_missing_price > 0 ? 'warning' : 'success'}
-          />
-          <StatCard
-            label="بدون مدت دوره"
-            value={data.courses_missing_duration}
-            hint="سایت آموزشگاه معمولاً مدت دوره را منتشر نمی‌کند"
-          />
+        <h2 className="small fw-semibold text-muted">کیفیت داده</h2>
+        <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3 mt-1">
+          <div className="col">
+            <StatCard
+              label="نیازمند بازبینی"
+              value={data.courses_needing_curation}
+              icon="bi-clipboard-check"
+              tone={curationShare > 50 ? 'warning' : 'default'}
+              hint={`${formatPercent(curationShare)} از دوره‌های فعال`}
+            />
+          </div>
+          <div className="col">
+            <StatCard
+              label="بدون قیمت"
+              value={data.courses_missing_price}
+              icon="bi-exclamation-triangle"
+              tone={data.courses_missing_price > 0 ? 'warning' : 'success'}
+            />
+          </div>
+          <div className="col">
+            <StatCard
+              label="بدون مدت دوره"
+              value={data.courses_missing_duration}
+              hint="سایت آموزشگاه معمولاً مدت دوره را منتشر نمی‌کند"
+            />
+          </div>
         </div>
 
         {data.courses_needing_curation > 0 && (
-          <div className="surface mt-4 flex flex-wrap items-center justify-between gap-3 p-4">
-            <p className="text-sm">
+          <div className="card mt-3 p-3 d-flex flex-wrap align-items-center justify-content-between gap-3 flex-row">
+            <p className="small mb-0">
               {toPersianDigits(data.courses_needing_curation)} دوره اطلاعات ناقص
               دارند. تکمیل آن‌ها دقت پیشنهادها را بالا می‌برد.
             </p>
-            <Button asChild size="sm">
-              <Link href="/admin/courses?needs_curation=true">
-                مشاهده صف بازبینی
-              </Link>
-            </Button>
+            <Link href="/admin/courses?needs_curation=true" className="btn btn-primary btn-sm">
+              مشاهده صف بازبینی
+            </Link>
           </div>
         )}
       </section>
 
       {/* --- usage ----------------------------------------------------- */}
       <section>
-        <h2 className="text-sm font-semibold text-muted-foreground">استفاده کاربران</h2>
-        <div className="mt-3 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="کل نشست‌ها" value={data.total_sessions} icon={Users} />
-          <StatCard
-            label="پرسشنامه‌های کامل"
-            value={data.completed_sessions}
-            hint={`نرخ تکمیل ${formatPercent(data.completion_rate * 100)}`}
-          />
-          <StatCard label="پیشنهادهای تولیدشده" value={data.total_recommendations} />
-          <StatCard
-            label="نرخ رضایت"
-            value={
-              data.recommendation_success_rate === null
-                ? null
-                : formatPercent(data.recommendation_success_rate * 100)
-            }
-            icon={ThumbsUp}
-            tone={
-              data.recommendation_success_rate === null
-                ? 'default'
-                : data.recommendation_success_rate >= 0.7
-                  ? 'success'
-                  : 'warning'
-            }
-            hint={
-              data.recommendation_success_rate === null
-                ? 'هنوز بازخوردی ثبت نشده است'
-                : `${toPersianDigits(data.feedback_positive)} مثبت / ${toPersianDigits(data.feedback_negative)} منفی`
-            }
-          />
+        <h2 className="small fw-semibold text-muted">استفاده کاربران</h2>
+        <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3 mt-1">
+          <div className="col">
+            <StatCard label="کل نشست‌ها" value={data.total_sessions} icon="bi-people" />
+          </div>
+          <div className="col">
+            <StatCard
+              label="پرسشنامه‌های کامل"
+              value={data.completed_sessions}
+              hint={`نرخ تکمیل ${formatPercent(data.completion_rate * 100)}`}
+            />
+          </div>
+          <div className="col">
+            <StatCard label="پیشنهادهای تولیدشده" value={data.total_recommendations} />
+          </div>
+          <div className="col">
+            <StatCard
+              label="نرخ رضایت"
+              value={
+                data.recommendation_success_rate === null
+                  ? null
+                  : formatPercent(data.recommendation_success_rate * 100)
+              }
+              icon="bi-hand-thumbs-up"
+              tone={
+                data.recommendation_success_rate === null
+                  ? 'default'
+                  : data.recommendation_success_rate >= 0.7
+                    ? 'success'
+                    : 'warning'
+              }
+              hint={
+                data.recommendation_success_rate === null
+                  ? 'هنوز بازخوردی ثبت نشده است'
+                  : `${toPersianDigits(data.feedback_positive)} مثبت / ${toPersianDigits(data.feedback_negative)} منفی`
+              }
+            />
+          </div>
         </div>
       </section>
 
       {/* --- last sync ------------------------------------------------- */}
-      <section className="surface p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <section className="card p-4">
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
           <div>
-            <h2 className="font-bold">آخرین همگام‌سازی</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <h2 className="h6 fw-bold mb-0">آخرین همگام‌سازی</h2>
+            <p className="mt-1 small text-muted mb-0">
               {data.last_sync_at
                 ? formatRelativeTime(data.last_sync_at)
                 : 'تا کنون همگام‌سازی انجام نشده است'}
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="d-flex align-items-center gap-2">
             {data.last_sync_status && <SyncStatusBadge status={data.last_sync_status} />}
-            <Button asChild size="sm" variant="outline">
-              <Link href="/admin/sync">مدیریت همگام‌سازی</Link>
-            </Button>
+            <Link href="/admin/sync" className="btn btn-outline-primary btn-sm">
+              مدیریت همگام‌سازی
+            </Link>
           </div>
         </div>
       </section>

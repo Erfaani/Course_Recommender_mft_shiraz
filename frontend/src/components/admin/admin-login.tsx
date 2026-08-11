@@ -1,6 +1,5 @@
 'use client';
 
-import { Loader2, Lock } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -42,18 +41,21 @@ export function AdminLogin({ onSuccess }: { onSuccess: (user: AdminUser) => void
   };
 
   return (
-    <div className="grid min-h-dvh place-items-center bg-muted/30 px-4">
-      <form onSubmit={submit} className="surface w-full max-w-sm p-8">
-        <div className="mx-auto grid size-12 place-items-center rounded-xl bg-primary/10">
-          <Lock className="size-5 text-primary" aria-hidden />
+    <div className="min-vh-100 d-flex align-items-center justify-content-center bg-light px-3">
+      <form onSubmit={submit} className="card w-100 p-4 p-sm-5" style={{ maxWidth: '24rem' }}>
+        <div
+          className="mx-auto d-grid rounded-3 bg-primary bg-opacity-10"
+          style={{ width: '3rem', height: '3rem', placeItems: 'center' }}
+        >
+          <i className="bi bi-lock text-primary fs-5" aria-hidden />
         </div>
-        <h1 className="mt-5 text-center text-xl font-bold">ورود به پنل مدیریت</h1>
-        <p className="mt-2 text-center text-sm text-muted-foreground">
+        <h1 className="mt-4 text-center h5 fw-bold">ورود به پنل مدیریت</h1>
+        <p className="mt-2 text-center small text-muted">
           برای ادامه با حساب مدیریت خود وارد شوید.
         </p>
 
-        <label className="mt-7 block">
-          <span className="text-sm font-medium">ایمیل</span>
+        <label className="mt-4 d-block">
+          <span className="small fw-medium">ایمیل</span>
           <input
             type="email"
             required
@@ -61,12 +63,12 @@ export function AdminLogin({ onSuccess }: { onSuccess: (user: AdminUser) => void
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             dir="ltr"
-            className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3 text-start text-sm outline-none focus:border-primary"
+            className="form-control mt-1 text-start"
           />
         </label>
 
-        <label className="mt-4 block">
-          <span className="text-sm font-medium">گذرواژه</span>
+        <label className="mt-3 d-block">
+          <span className="small fw-medium">گذرواژه</span>
           <input
             type="password"
             required
@@ -75,18 +77,18 @@ export function AdminLogin({ onSuccess }: { onSuccess: (user: AdminUser) => void
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             dir="ltr"
-            className="mt-1.5 h-11 w-full rounded-lg border border-input bg-background px-3 text-start text-sm outline-none focus:border-primary"
+            className="form-control mt-1 text-start"
           />
         </label>
 
         {error && (
-          <p role="alert" className="mt-4 text-sm text-destructive">
+          <p role="alert" className="mt-3 small text-danger">
             {error}
           </p>
         )}
 
-        <Button type="submit" className="mt-6 w-full" disabled={isSubmitting}>
-          {isSubmitting && <Loader2 className="size-4 animate-spin" aria-hidden />}
+        <Button type="submit" className="mt-4 w-100" disabled={isSubmitting}>
+          {isSubmitting && <span className="spinner-border spinner-border-sm me-2" aria-hidden />}
           ورود
         </Button>
       </form>

@@ -1,13 +1,12 @@
 import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
 
 /**
- * Merge Tailwind class names, resolving conflicts in favour of the last value.
+ * Compose conditional class names.
  *
- * `clsx` handles conditionals; `twMerge` then collapses genuine conflicts, so a
- * caller can always override a component's default (`className="p-8"` beats a
- * built-in `p-4`) without resorting to `!important`.
+ * No `tailwind-merge` here: Bootstrap's own classes (`btn-primary`,
+ * `card`, ...) rarely conflict the way Tailwind utility classes do, so
+ * plain `clsx` is enough.
  */
 export function cn(...inputs: ClassValue[]): string {
-  return twMerge(clsx(inputs));
+  return clsx(inputs);
 }

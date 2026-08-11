@@ -1,6 +1,5 @@
 'use client';
 
-import { ScrollText } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import useSWR from 'swr';
@@ -30,7 +29,7 @@ export default function AdminLogsPage() {
   // useSearchParams opts a component out of prerendering, so the reader is
   // isolated behind a Suspense boundary.
   return (
-    <Suspense fallback={<div className="skeleton h-64" aria-busy="true" />}>
+    <Suspense fallback={<div className="placeholder-glow"><span className="placeholder col-12 d-block rounded-3" style={{ height: '16rem' }} /></div>}>
       <AdminLogsContent />
     </Suspense>
   );
@@ -40,15 +39,11 @@ function AdminLogsContent() {
   const searchParams = useSearchParams();
   const runFromQuery = searchParams.get('run');
 
-  const [selectedRun, setSelectedRun] = useState<number | null>(
-    runFromQuery ? Number(runFromQuery) : null,
-  );
+  const [selectedRun, setSelectedRun] = useState<number | null>(runFromQuery ? Number(runFromQuery) : null);
   const [action, setAction] = useState('');
   const [page, setPage] = useState(1);
 
-  const { data: runs } = useSWR<Paged<SyncRun>>('admin-sync-runs-for-logs', () =>
-    adminApi.syncRuns(1, 30),
-  );
+  const { data: runs } = useSWR<Paged<SyncRun>>('admin-sync-runs-for-logs', () => adminApi.syncRuns(1, 30));
 
   // Default to the newest run so the page is useful without a selection.
   const effectiveRun = selectedRun ?? runs?.items[0]?.id ?? null;
@@ -61,26 +56,22 @@ function AdminLogsContent() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
 
   return (
-    <div className="space-y-6">
+    <div className="d-flex flex-column gap-4">
       <header>
-        <h1 className="text-2xl font-bold">گزارش‌های سیستم</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          تغییرات ثبت‌شده برای هر دوره در جریان همگام‌سازی
-        </p>
+        <h1 className="fs-4 fw-bold mb-0">گزارش‌های سیستم</h1>
+        <p className="mt-1 small text-muted mb-0">تغییرات ثبت‌شده برای هر دوره در جریان همگام‌سازی</p>
       </header>
 
-      <div className="surface grid gap-4 p-4 sm:grid-cols-2">
-        <label className="block">
-          <span className="text-xs font-medium text-muted-foreground">
-            اجرای همگام‌سازی
-          </span>
+      <div className="card p-3 row row-cols-1 row-cols-sm-2 g-3">
+        <label className="d-block col">
+          <span className="small fw-medium text-muted">اجرای همگام‌سازی</span>
           <select
             value={effectiveRun ?? ''}
             onChange={(event) => {
               setSelectedRun(Number(event.target.value));
               setPage(1);
             }}
-            className="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary"
+            className="form-select mt-1"
           >
             {(runs?.items ?? []).map((run) => (
               <option key={run.id} value={run.id}>
@@ -90,15 +81,15 @@ function AdminLogsContent() {
           </select>
         </label>
 
-        <label className="block">
-          <span className="text-xs font-medium text-muted-foreground">نوع تغییر</span>
+        <label className="d-block col">
+          <span className="small fw-medium text-muted">نوع تغییر</span>
           <select
             value={action}
             onChange={(event) => {
               setAction(event.target.value);
               setPage(1);
             }}
-            className="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary"
+            className="form-select mt-1"
           >
             {ACTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -110,40 +101,36 @@ function AdminLogsContent() {
       </div>
 
       {isLoading && !data ? (
-        <div className="space-y-2" aria-busy="true">
+        <div className="d-flex flex-column gap-2 placeholder-glow" aria-busy="true">
           {Array.from({ length: 8 }).map((_, index) => (
-            <div key={index} className="skeleton h-16" />
+            <span key={index} className="placeholder col-12 d-block rounded-3" style={{ height: '4rem' }} />
           ))}
         </div>
       ) : !data || data.items.length === 0 ? (
-        <div className="surface p-10 text-center">
-          <ScrollText className="mx-auto size-8 text-muted-foreground" aria-hidden />
-          <p className="mt-4 text-sm text-muted-foreground">
-            گزارشی برای این اجرا ثبت نشده است.
-          </p>
+        <div className="card p-5 text-center">
+          <i className="bi bi-file-text text-muted fs-3 mx-auto" aria-hidden />
+          <p className="mt-3 small text-muted mb-0">گزارشی برای این اجرا ثبت نشده است.</p>
         </div>
       ) : (
         <>
-          <p className="text-sm text-muted-foreground">
-            {toPersianDigits(data.total)} رکورد
-          </p>
+          <p className="small text-muted mb-0">{toPersianDigits(data.total)} رکورد</p>
 
-          <div className="space-y-2">
+          <div className="d-flex flex-column gap-2">
             {data.items.map((item) => (
-              <article key={item.id} className="surface p-3.5">
-                <div className="flex flex-wrap items-center gap-3">
+              <article key={item.id} className="card p-3">
+                <div className="d-flex flex-wrap align-items-center gap-3">
                   <SyncActionBadge action={item.action} />
                   {item.wp_post_id && (
-                    <span className="text-xs text-muted-foreground">
+                    <span className="text-muted" style={{ fontSize: '0.75rem' }}>
                       شناسه وردپرس: {toPersianDigits(item.wp_post_id)}
                     </span>
                   )}
                   {item.source && (
-                    <span className="text-xs text-muted-foreground" dir="ltr">
+                    <span className="text-muted" style={{ fontSize: '0.75rem' }} dir="ltr">
                       {item.source}
                     </span>
                   )}
-                  <span className="ms-auto text-xs text-muted-foreground">
+                  <span className="ms-auto text-muted" style={{ fontSize: '0.75rem' }}>
                     {formatRelativeTime(item.created_at)}
                   </span>
                 </div>
@@ -154,7 +141,8 @@ function AdminLogsContent() {
                     target="_blank"
                     rel="noopener noreferrer"
                     dir="ltr"
-                    className="mt-2 block truncate text-start text-xs text-primary hover:underline"
+                    className="d-block text-truncate text-start mt-2"
+                    style={{ fontSize: '0.75rem' }}
                   >
                     {decodeURIComponent(item.url)}
                   </a>
@@ -164,39 +152,40 @@ function AdminLogsContent() {
                     exactly what the institute changed. */}
                 {Object.keys(item.changed_fields).length > 0 && (
                   <details className="mt-2">
-                    <summary className="cursor-pointer text-xs font-medium text-primary">
-                      {toPersianDigits(Object.keys(item.changed_fields).length)} فیلد
-                      تغییر کرد
+                    <summary className="fw-medium text-primary" style={{ cursor: 'pointer', fontSize: '0.75rem' }}>
+                      {toPersianDigits(Object.keys(item.changed_fields).length)} فیلد تغییر کرد
                     </summary>
-                    <table className="mt-2 w-full text-xs">
-                      <thead className="text-muted-foreground">
-                        <tr>
-                          <th className="p-1 text-start">فیلد</th>
-                          <th className="p-1 text-start">قبل</th>
-                          <th className="p-1 text-start">بعد</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Object.entries(item.changed_fields).map(([field, change]) => (
-                          <tr key={field} className="border-t border-border">
-                            <td className="p-1 font-mono" dir="ltr">
-                              {field}
-                            </td>
-                            <td className="max-w-[12rem] truncate p-1 text-muted-foreground">
-                              {String(change.old ?? '—')}
-                            </td>
-                            <td className="max-w-[12rem] truncate p-1">
-                              {String(change.new ?? '—')}
-                            </td>
+                    <div className="table-responsive mt-2">
+                      <table className="table table-sm mb-0" style={{ fontSize: '0.75rem' }}>
+                        <thead className="text-muted">
+                          <tr>
+                            <th className="text-start">فیلد</th>
+                            <th className="text-start">قبل</th>
+                            <th className="text-start">بعد</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {Object.entries(item.changed_fields).map(([field, change]) => (
+                            <tr key={field}>
+                              <td className="font-monospace" dir="ltr">
+                                {field}
+                              </td>
+                              <td className="text-muted text-truncate" style={{ maxWidth: '12rem' }}>
+                                {String(change.old ?? '—')}
+                              </td>
+                              <td className="text-truncate" style={{ maxWidth: '12rem' }}>
+                                {String(change.new ?? '—')}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </details>
                 )}
 
                 {item.error_message && (
-                  <p className="mt-2 rounded bg-destructive/10 p-2 text-xs text-destructive">
+                  <p className="mt-2 mb-0 bg-danger-subtle text-danger-emphasis rounded-2 p-2" style={{ fontSize: '0.75rem' }}>
                     {item.error_message}
                   </p>
                 )}
@@ -205,24 +194,14 @@ function AdminLogsContent() {
           </div>
 
           {totalPages > 1 && (
-            <nav className="flex items-center justify-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
+            <nav className="d-flex align-items-center justify-content-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>
                 قبلی
               </Button>
-              <span className="px-2 text-sm text-muted-foreground">
+              <span className="px-2 small text-muted">
                 {toPersianDigits(page)} از {toPersianDigits(totalPages)}
               </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page >= totalPages}
-              >
+              <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>
                 بعدی
               </Button>
             </nav>

@@ -26,32 +26,26 @@ export function BarList({
   const max = Math.max(...items.map((item) => item.count), 1);
 
   return (
-    <section className="surface p-5">
-      <h2 className="font-bold">{title}</h2>
-      {description && (
-        <p className="mt-1 text-xs text-muted-foreground">{description}</p>
-      )}
+    <section className="card p-4 h-100">
+      <h2 className="h6 fw-bold mb-0">{title}</h2>
+      {description && <p className="mt-1 small text-muted">{description}</p>}
 
       {items.length === 0 ? (
-        <p className="mt-6 text-sm text-muted-foreground">{emptyMessage}</p>
+        <p className="mt-4 small text-muted mb-0">{emptyMessage}</p>
       ) : (
-        <ul className="mt-5 space-y-3.5">
+        <ul className="list-unstyled d-flex flex-column gap-3 mt-3 mb-0">
           {items.map((item) => (
             <li key={item.label}>
-              <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="min-w-0 truncate">{item.label}</span>
-                <span className="shrink-0 font-semibold tabular-nums">
+              <div className="d-flex align-items-baseline justify-content-between gap-3 small">
+                <span className="text-truncate">{item.label}</span>
+                <span className="flex-shrink-0 fw-semibold text-nowrap">
                   {toPersianDigits(item.count)}
-                  {valueLabel && (
-                    <span className="ms-1 text-xs font-normal text-muted-foreground">
-                      {valueLabel}
-                    </span>
-                  )}
+                  {valueLabel && <span className="ms-1 small fw-normal text-muted">{valueLabel}</span>}
                 </span>
               </div>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+              <div className="mt-1 rounded-pill bg-light overflow-hidden" style={{ height: '0.375rem' }}>
                 <div
-                  className="h-full rounded-full bg-primary"
+                  className="h-100 rounded-pill bg-primary"
                   style={{ width: `${(item.count / max) * 100}%` }}
                 />
               </div>

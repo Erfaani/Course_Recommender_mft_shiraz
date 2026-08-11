@@ -1,17 +1,12 @@
 'use client';
 
-import { AlertTriangle, Eye, EyeOff, Loader2, Pencil, Save, X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import useSWR from 'swr';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  adminApi,
-  AdminApiError,
-  type CourseUpdatePayload,
-} from '@/lib/admin-api';
+import { adminApi, AdminApiError, type CourseUpdatePayload } from '@/lib/admin-api';
 import type { CourseDetail, DeliveryMode, DifficultyLevel, Paged } from '@/lib/api';
 import { formatPrice, toPersianDigits } from '@/lib/format';
 
@@ -45,7 +40,7 @@ export default function AdminCoursesPage() {
   // useSearchParams opts a component out of prerendering, so the reader is
   // isolated behind a Suspense boundary.
   return (
-    <Suspense fallback={<div className="skeleton h-64" aria-busy="true" />}>
+    <Suspense fallback={<div className="placeholder-glow"><span className="placeholder col-12 d-block rounded-3" style={{ height: '16rem' }} /></div>}>
       <AdminCoursesContent />
     </Suspense>
   );
@@ -53,9 +48,7 @@ export default function AdminCoursesPage() {
 
 function AdminCoursesContent() {
   const searchParams = useSearchParams();
-  const [needsCuration, setNeedsCuration] = useState(
-    searchParams.get('needs_curation') === 'true',
-  );
+  const [needsCuration, setNeedsCuration] = useState(searchParams.get('needs_curation') === 'true');
   const [page, setPage] = useState(1);
   const [editingId, setEditingId] = useState<number | null>(null);
 
@@ -67,50 +60,49 @@ function AdminCoursesContent() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
 
   return (
-    <div className="space-y-6">
+    <div className="d-flex flex-column gap-4">
       <header>
-        <h1 className="text-2xl font-bold">مدیریت دوره‌ها</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <h1 className="fs-4 fw-bold mb-0">مدیریت دوره‌ها</h1>
+        <p className="mt-1 small text-muted mb-0">
           اصلاح اطلاعات استخراج‌شده. هر فیلدی که ذخیره کنید در همگام‌سازی‌های بعدی
           بازنویسی نمی‌شود.
         </p>
       </header>
 
-      <div className="surface flex flex-wrap items-center gap-4 p-4">
-        <label className="flex items-center gap-2 text-sm">
+      <div className="card p-3 d-flex flex-wrap flex-row align-items-center gap-3">
+        <div className="form-check">
           <input
             type="checkbox"
+            id="needs-curation"
             checked={needsCuration}
             onChange={(event) => {
               setNeedsCuration(event.target.checked);
               setPage(1);
             }}
-            className="size-4 rounded border-input"
+            className="form-check-input"
           />
-          فقط دوره‌های نیازمند بازبینی
-        </label>
-        {data && (
-          <span className="text-sm text-muted-foreground">
-            {toPersianDigits(data.total)} دوره
-          </span>
-        )}
+          <label htmlFor="needs-curation" className="form-check-label small">
+            فقط دوره‌های نیازمند بازبینی
+          </label>
+        </div>
+        {data && <span className="small text-muted">{toPersianDigits(data.total)} دوره</span>}
       </div>
 
       {isLoading && !data ? (
-        <div className="space-y-3" aria-busy="true">
+        <div className="d-flex flex-column gap-3 placeholder-glow" aria-busy="true">
           {Array.from({ length: 6 }).map((_, index) => (
-            <div key={index} className="skeleton h-28" />
+            <span key={index} className="placeholder col-12 d-block rounded-3" style={{ height: '7rem' }} />
           ))}
         </div>
       ) : !data || data.items.length === 0 ? (
-        <p className="surface p-10 text-center text-sm text-muted-foreground">
+        <p className="card p-5 text-center small text-muted mb-0">
           {needsCuration
             ? 'همه دوره‌ها اطلاعات کافی دارند.'
             : 'دوره‌ای یافت نشد. ابتدا همگام‌سازی را اجرا کنید.'}
         </p>
       ) : (
         <>
-          <div className="space-y-3">
+          <div className="d-flex flex-column gap-3">
             {data.items.map((course) =>
               editingId === course.id ? (
                 <CourseEditor
@@ -123,34 +115,20 @@ function AdminCoursesContent() {
                   }}
                 />
               ) : (
-                <CourseRow
-                  key={course.id}
-                  course={course}
-                  onEdit={() => setEditingId(course.id)}
-                />
+                <CourseRow key={course.id} course={course} onEdit={() => setEditingId(course.id)} />
               ),
             )}
           </div>
 
           {totalPages > 1 && (
-            <nav className="flex items-center justify-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-              >
+            <nav className="d-flex align-items-center justify-content-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>
                 قبلی
               </Button>
-              <span className="px-2 text-sm text-muted-foreground">
+              <span className="px-2 small text-muted">
                 {toPersianDigits(page)} از {toPersianDigits(totalPages)}
               </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page >= totalPages}
-              >
+              <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>
                 بعدی
               </Button>
             </nav>
@@ -170,54 +148,46 @@ function CourseRow({ course, onEdit }: { course: CourseDetail; onEdit: () => voi
   if (course.has_prerequisites === null) gaps.push('پیش‌نیاز');
 
   return (
-    <article className="surface p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <article className="card p-3">
+      <div className="d-flex flex-wrap align-items-start justify-content-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-bold">{course.title_fa}</h2>
+          <div className="d-flex flex-wrap align-items-center gap-2">
+            <h2 className="h6 fw-bold mb-0">{course.title_fa}</h2>
             {course.status !== 'active' && (
-              <Badge variant="warning">
-                {course.status === 'archived' ? 'برگزار شده' : course.status}
-              </Badge>
+              <Badge variant="warning">{course.status === 'archived' ? 'برگزار شده' : course.status}</Badge>
             )}
           </div>
-          <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-            <div>
-              <dt className="inline">سطح: </dt>
-              <dd className="inline">{course.difficulty_label_fa}</dd>
+          <dl className="d-flex flex-wrap gap-3 mt-2 mb-0" style={{ fontSize: '0.75rem' }}>
+            <div className="text-muted mb-0">
+              <dt className="d-inline">سطح: </dt>
+              <dd className="d-inline">{course.difficulty_label_fa}</dd>
             </div>
-            <div>
-              <dt className="inline">قیمت: </dt>
-              <dd className="inline">
-                {formatPrice(course.sale_price_toman ?? course.price_toman) ?? 'نامشخص'}
+            <div className="text-muted mb-0">
+              <dt className="d-inline">قیمت: </dt>
+              <dd className="d-inline">{formatPrice(course.sale_price_toman ?? course.price_toman) ?? 'نامشخص'}</dd>
+            </div>
+            <div className="text-muted mb-0">
+              <dt className="d-inline">مدت: </dt>
+              <dd className="d-inline">
+                {course.duration_hours ? `${toPersianDigits(course.duration_hours)} ساعت` : 'نامشخص'}
               </dd>
             </div>
-            <div>
-              <dt className="inline">مدت: </dt>
-              <dd className="inline">
-                {course.duration_hours
-                  ? `${toPersianDigits(course.duration_hours)} ساعت`
-                  : 'نامشخص'}
-              </dd>
-            </div>
-            <div>
-              <dt className="inline">اهداف: </dt>
-              <dd className="inline">
-                {toPersianDigits(course.learning_objectives.length)}
-              </dd>
+            <div className="text-muted mb-0">
+              <dt className="d-inline">اهداف: </dt>
+              <dd className="d-inline">{toPersianDigits(course.learning_objectives.length)}</dd>
             </div>
           </dl>
 
           {gaps.length > 0 && (
-            <p className="mt-2 flex items-center gap-1.5 text-xs text-warning-foreground">
-              <AlertTriangle className="size-3.5" aria-hidden />
+            <p className="d-flex align-items-center gap-1 mt-2 mb-0 text-warning-emphasis" style={{ fontSize: '0.75rem' }}>
+              <i className="bi bi-exclamation-triangle" aria-hidden />
               نامشخص: {gaps.join('، ')}
             </p>
           )}
         </div>
 
         <Button size="sm" variant="outline" onClick={onEdit}>
-          <Pencil className="size-4" aria-hidden />
+          <i className="bi bi-pencil me-1" aria-hidden />
           ویرایش
         </Button>
       </div>
@@ -242,10 +212,8 @@ function CourseEditor({
     sessions_count: course.sessions_count?.toString() ?? '',
     price_toman: (course.price_toman ?? '').toString(),
     instructor_name: course.instructor_name ?? '',
-    has_prerequisites:
-      course.has_prerequisites === null ? '' : String(course.has_prerequisites),
-    provides_certificate:
-      course.provides_certificate === null ? '' : String(course.provides_certificate),
+    has_prerequisites: course.has_prerequisites === null ? '' : String(course.has_prerequisites),
+    provides_certificate: course.provides_certificate === null ? '' : String(course.provides_certificate),
     admin_hidden: false,
   });
   const [error, setError] = useState<string | null>(null);
@@ -275,16 +243,10 @@ function CourseEditor({
     if (form.instructor_name !== (course.instructor_name ?? '')) {
       payload.instructor_name = form.instructor_name;
     }
-    if (
-      form.has_prerequisites !== '' &&
-      form.has_prerequisites !== String(course.has_prerequisites)
-    ) {
+    if (form.has_prerequisites !== '' && form.has_prerequisites !== String(course.has_prerequisites)) {
       payload.has_prerequisites = form.has_prerequisites === 'true';
     }
-    if (
-      form.provides_certificate !== '' &&
-      form.provides_certificate !== String(course.provides_certificate)
-    ) {
+    if (form.provides_certificate !== '' && form.provides_certificate !== String(course.provides_certificate)) {
       payload.provides_certificate = form.provides_certificate === 'true';
     }
 
@@ -316,17 +278,15 @@ function CourseEditor({
   };
 
   return (
-    <article className="surface border-primary/40 p-4">
-      <h2 className="font-bold">{course.title_fa}</h2>
+    <article className="card border-primary p-3">
+      <h2 className="h6 fw-bold">{course.title_fa}</h2>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3 mt-1">
         <Field label="سطح">
           <select
             value={form.difficulty}
-            onChange={(event) =>
-              setForm((f) => ({ ...f, difficulty: event.target.value as DifficultyLevel }))
-            }
-            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+            onChange={(event) => setForm((f) => ({ ...f, difficulty: event.target.value as DifficultyLevel }))}
+            className="form-select form-select-sm"
           >
             {DIFFICULTIES.map((option) => (
               <option key={option.value} value={option.value}>
@@ -339,10 +299,8 @@ function CourseEditor({
         <Field label="شیوه برگزاری">
           <select
             value={form.delivery_mode}
-            onChange={(event) =>
-              setForm((f) => ({ ...f, delivery_mode: event.target.value as DeliveryMode }))
-            }
-            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+            onChange={(event) => setForm((f) => ({ ...f, delivery_mode: event.target.value as DeliveryMode }))}
+            className="form-select form-select-sm"
           >
             {DELIVERY_MODES.map((option) => (
               <option key={option.value} value={option.value}>
@@ -359,10 +317,8 @@ function CourseEditor({
             max={2000}
             step="0.5"
             value={form.duration_hours}
-            onChange={(event) =>
-              setForm((f) => ({ ...f, duration_hours: event.target.value }))
-            }
-            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+            onChange={(event) => setForm((f) => ({ ...f, duration_hours: event.target.value }))}
+            className="form-control form-control-sm"
           />
         </Field>
 
@@ -372,10 +328,8 @@ function CourseEditor({
             min={1}
             max={400}
             value={form.sessions_count}
-            onChange={(event) =>
-              setForm((f) => ({ ...f, sessions_count: event.target.value }))
-            }
-            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+            onChange={(event) => setForm((f) => ({ ...f, sessions_count: event.target.value }))}
+            className="form-control form-control-sm"
           />
         </Field>
 
@@ -384,10 +338,8 @@ function CourseEditor({
             type="number"
             min={0}
             value={form.price_toman}
-            onChange={(event) =>
-              setForm((f) => ({ ...f, price_toman: event.target.value }))
-            }
-            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+            onChange={(event) => setForm((f) => ({ ...f, price_toman: event.target.value }))}
+            className="form-control form-control-sm"
           />
         </Field>
 
@@ -395,20 +347,16 @@ function CourseEditor({
           <input
             type="text"
             value={form.instructor_name}
-            onChange={(event) =>
-              setForm((f) => ({ ...f, instructor_name: event.target.value }))
-            }
-            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+            onChange={(event) => setForm((f) => ({ ...f, instructor_name: event.target.value }))}
+            className="form-control form-control-sm"
           />
         </Field>
 
         <Field label="پیش‌نیاز دارد؟">
           <select
             value={form.has_prerequisites}
-            onChange={(event) =>
-              setForm((f) => ({ ...f, has_prerequisites: event.target.value }))
-            }
-            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+            onChange={(event) => setForm((f) => ({ ...f, has_prerequisites: event.target.value }))}
+            className="form-select form-select-sm"
           >
             <option value="">نامشخص</option>
             <option value="false">ندارد</option>
@@ -419,10 +367,8 @@ function CourseEditor({
         <Field label="گواهی می‌دهد؟">
           <select
             value={form.provides_certificate}
-            onChange={(event) =>
-              setForm((f) => ({ ...f, provides_certificate: event.target.value }))
-            }
-            className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+            onChange={(event) => setForm((f) => ({ ...f, provides_certificate: event.target.value }))}
+            className="form-select form-select-sm"
           >
             <option value="">نامشخص</option>
             <option value="true">می‌دهد</option>
@@ -432,39 +378,33 @@ function CourseEditor({
       </div>
 
       {error && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
+        <p role="alert" className="mt-3 small text-danger">
           {error}
         </p>
       )}
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      <div className="d-flex flex-wrap align-items-center gap-2 mt-4">
         <Button size="sm" onClick={save} disabled={isSaving}>
           {isSaving ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden />
+            <span className="spinner-border spinner-border-sm me-1" aria-hidden />
           ) : (
-            <Save className="size-4" aria-hidden />
+            <i className="bi bi-check-lg me-1" aria-hidden />
           )}
           ذخیره
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel} disabled={isSaving}>
-          <X className="size-4" aria-hidden />
+          <i className="bi bi-x-lg me-1" aria-hidden />
           انصراف
         </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          className="ms-auto"
-          onClick={toggleVisibility}
-          disabled={isSaving}
-        >
+        <Button size="sm" variant="outline" className="ms-auto" onClick={toggleVisibility} disabled={isSaving}>
           {course.status === 'hidden' ? (
             <>
-              <Eye className="size-4" aria-hidden />
+              <i className="bi bi-eye me-1" aria-hidden />
               نمایش دوباره
             </>
           ) : (
             <>
-              <EyeOff className="size-4" aria-hidden />
+              <i className="bi bi-eye-slash me-1" aria-hidden />
               پنهان کردن
             </>
           )}
@@ -474,20 +414,12 @@ function CourseEditor({
   );
 }
 
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <label className="block">
-      <span className="text-xs font-medium">{label}</span>
-      {hint && <span className="ms-1 text-xs text-muted-foreground">({hint})</span>}
-      <div className="mt-1.5">{children}</div>
+    <label className="d-block">
+      <span className="small fw-medium">{label}</span>
+      {hint && <span className="ms-1 text-muted" style={{ fontSize: '0.75rem' }}>({hint})</span>}
+      <div className="mt-1">{children}</div>
     </label>
   );
 }

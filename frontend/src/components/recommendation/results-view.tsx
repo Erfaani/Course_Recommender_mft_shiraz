@@ -1,13 +1,11 @@
 'use client';
 
-import { motion } from 'framer-motion';
-import { Compass, Info, RefreshCw, SearchX, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { LearningPathTimeline } from '@/components/recommendation/learning-path';
 import { RecommendationCard } from '@/components/recommendation/course-card';
-import { Button } from '@/components/ui/button';
+import { NewQuestionnaireLink } from '@/components/wizard/new-questionnaire-link';
 import { api, ApiError, getSessionId, type RecommendationResult } from '@/lib/api';
 import { toPersianDigits } from '@/lib/format';
 
@@ -61,11 +59,7 @@ export function ResultsView({ runId }: { runId: string }) {
         }
       } catch (cause) {
         if (!cancelled) {
-          setError(
-            cause instanceof ApiError
-              ? cause.message
-              : 'دریافت پیشنهادها ناموفق بود.',
-          );
+          setError(cause instanceof ApiError ? cause.message : 'دریافت پیشنهادها ناموفق بود.');
           setLoading(false);
         }
       }
@@ -81,13 +75,13 @@ export function ResultsView({ runId }: { runId: string }) {
   if (error || !result) {
     return (
       <EmptyState
-        icon={<RefreshCw className="size-7 text-muted-foreground" />}
+        icon="arrow-clockwise"
         title="نتایج در دسترس نیست"
         description={error ?? 'خطای نامشخص'}
         action={
-          <Button asChild>
-            <Link href="/wizard">تکمیل پرسشنامه</Link>
-          </Button>
+          <Link href="/wizard" className="btn btn-primary">
+            تکمیل پرسشنامه
+          </Link>
         }
       />
     );
@@ -98,7 +92,7 @@ export function ResultsView({ runId }: { runId: string }) {
   if (result.items.length === 0) {
     return (
       <EmptyState
-        icon={<SearchX className="size-7 text-muted-foreground" />}
+        icon="search"
         title="دوره‌ای که به‌خوبی با پاسخ‌های شما بخواند پیدا نکردیم"
         description={
           result.filtered_out_count > 0
@@ -106,13 +100,13 @@ export function ResultsView({ runId }: { runId: string }) {
             : 'با تغییر پاسخ‌ها، مخصوصاً حوزه‌های مورد علاقه و بودجه، نتیجه بهتری خواهید گرفت.'
         }
         action={
-          <div className="flex flex-wrap justify-center gap-3">
-            <Button asChild>
-              <Link href="/wizard">اصلاح پاسخ‌ها</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/courses">مرور همه دوره‌ها</Link>
-            </Button>
+          <div className="d-flex flex-wrap justify-content-center gap-2">
+            <Link href="/wizard" className="btn btn-primary">
+              اصلاح پاسخ‌ها
+            </Link>
+            <Link href="/courses" className="btn btn-outline-primary">
+              مرور همه دوره‌ها
+            </Link>
           </div>
         }
       />
@@ -120,25 +114,18 @@ export function ResultsView({ runId }: { runId: string }) {
   }
 
   return (
-    <div className="space-y-12">
-      <motion.header
-        initial={{ opacity: 0, y: -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35 }}
-        className="text-center"
-      >
-        <span className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3.5 py-1.5 text-sm font-semibold text-primary">
-          <Sparkles className="size-4" aria-hidden />
+    <div className="d-flex flex-column gap-5">
+      <header className="text-center">
+        <span className="badge bg-primary-subtle text-primary-emphasis fs-6 fw-semibold px-3 py-2">
+          <i className="bi bi-stars me-1" aria-hidden />
           {toPersianDigits(result.items.length)} دوره پیشنهادی برای شما
         </span>
-        <h1 className="mt-5 text-balance text-3xl font-bold sm:text-4xl">
-          مناسب‌ترین دوره‌ها بر اساس پاسخ‌های شما
-        </h1>
-        <p className="mx-auto mt-4 max-w-2xl text-pretty text-muted-foreground">
+        <h1 className="mt-3 fw-bold">🎯 دوره‌های پیشنهادی برای شما</h1>
+        <p className="mx-auto mt-2 text-muted" style={{ maxWidth: '40rem' }}>
           هر پیشنهاد با درصد تطابق و دلیل انتخاب همراه است، تا بدانید چرا این دوره
           برای شما مناسب است.
         </p>
-      </motion.header>
+      </header>
 
       {/* Transparency notices. Both describe real conditions the engine reports,
           so the user can judge how much to trust the ranking. */}
@@ -155,26 +142,30 @@ export function ResultsView({ runId }: { runId: string }) {
         </Notice>
       )}
 
-      <section aria-label="دوره‌های پیشنهادی" className="space-y-5">
+      <section aria-label="دوره‌های پیشنهادی" className="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
         {result.items.map((item) => (
-          <RecommendationCard key={item.course.id} item={item} runId={result.run_id} />
+          <div className="col" key={item.course.id}>
+            <RecommendationCard item={item} runId={result.run_id} />
+          </div>
         ))}
       </section>
 
-      {result.learning_path && (
-        <LearningPathTimeline path={result.learning_path} />
+      {result.learning_paths.length > 0 && (
+        <div className="d-flex flex-column gap-4">
+          {result.learning_paths.map((path) => (
+            <LearningPathTimeline key={path.title_fa} path={path} />
+          ))}
+        </div>
       )}
 
-      <footer className="surface flex flex-col items-center gap-4 p-8 text-center">
-        <Compass className="size-8 text-primary" aria-hidden />
-        <h2 className="text-xl font-bold">پاسخ‌ها را تغییر داده‌اید؟</h2>
-        <p className="max-w-md text-pretty text-sm text-muted-foreground">
+      <footer className="card bg-light text-center p-5 border-0">
+        <i className="bi bi-compass text-primary mb-2" style={{ fontSize: '2rem' }} aria-hidden />
+        <h2 className="h4 fw-bold">پاسخ‌ها را تغییر داده‌اید؟</h2>
+        <p className="mx-auto small text-muted" style={{ maxWidth: '28rem' }}>
           هر زمان که هدف یا شرایط شما تغییر کند، می‌توانید پرسشنامه را دوباره
           تکمیل کنید و پیشنهادهای تازه بگیرید.
         </p>
-        <Button asChild variant="outline">
-          <Link href="/wizard">پرسشنامه جدید</Link>
-        </Button>
+        <NewQuestionnaireLink className="btn btn-outline-primary mx-auto" />
       </footer>
     </div>
   );
@@ -182,9 +173,9 @@ export function ResultsView({ runId }: { runId: string }) {
 
 function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3 rounded-[var(--radius)] border border-warning/30 bg-warning/10 p-4 text-sm leading-relaxed">
-      <Info className="mt-0.5 size-4 shrink-0 text-warning-foreground" aria-hidden />
-      <p>{children}</p>
+    <div className="alert alert-warning d-flex align-items-start gap-2 mb-0" role="status">
+      <i className="bi bi-info-circle mt-1 flex-shrink-0" aria-hidden />
+      <p className="mb-0">{children}</p>
     </div>
   );
 }
@@ -195,43 +186,45 @@ function EmptyState({
   description,
   action,
 }: {
-  icon: React.ReactNode;
+  icon: string;
   title: string;
   description: string;
   action: React.ReactNode;
 }) {
   return (
-    <div className="surface mx-auto max-w-lg p-10 text-center">
-      <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-muted">
-        {icon}
+    <div className="card mx-auto text-center p-5" style={{ maxWidth: '32rem' }}>
+      <div
+        className="mx-auto d-grid rounded-4 bg-light"
+        style={{ width: '3.5rem', height: '3.5rem', placeItems: 'center' }}
+      >
+        <i className={`bi bi-${icon} text-muted fs-4`} aria-hidden />
       </div>
-      <h2 className="mt-6 text-balance text-xl font-bold">{title}</h2>
-      <p className="mt-3 text-pretty text-sm leading-relaxed text-muted-foreground">
-        {description}
-      </p>
-      <div className="mt-7">{action}</div>
+      <h2 className="h4 fw-bold mt-4">{title}</h2>
+      <p className="mt-2 small text-muted">{description}</p>
+      <div className="mt-4">{action}</div>
     </div>
   );
 }
 
 function ResultsSkeleton() {
   return (
-    <div className="space-y-10" aria-busy="true" aria-live="polite">
-      <span className="sr-only">در حال بارگذاری پیشنهادها</span>
-      <div className="space-y-4 text-center">
-        <div className="skeleton mx-auto h-8 w-56 rounded-full" />
-        <div className="skeleton mx-auto h-10 w-2/3" />
-        <div className="skeleton mx-auto h-5 w-1/2" />
+    <div className="d-flex flex-column gap-4 placeholder-glow" aria-busy="true" aria-live="polite">
+      <span className="visually-hidden">در حال بارگذاری پیشنهادها</span>
+      <div className="text-center d-flex flex-column align-items-center gap-2">
+        <span className="placeholder col-3 rounded-pill" style={{ height: '2rem' }} />
+        <span className="placeholder col-6" style={{ height: '2.5rem' }} />
+        <span className="placeholder col-4" style={{ height: '1.25rem' }} />
       </div>
-      <div className="space-y-5">
+      <div className="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
         {Array.from({ length: 3 }).map((_, index) => (
-          <div key={index} className="surface flex flex-col overflow-hidden sm:flex-row">
-            <div className="skeleton h-44 sm:h-auto sm:w-56" />
-            <div className="flex-1 space-y-3 p-5">
-              <div className="skeleton h-4 w-24" />
-              <div className="skeleton h-6 w-3/4" />
-              <div className="skeleton h-4 w-1/2" />
-              <div className="skeleton h-20 w-full" />
+          <div className="col" key={index}>
+            <div className="card h-100">
+              <span className="placeholder col-12" style={{ height: '11rem' }} />
+              <div className="card-body">
+                <span className="placeholder col-4 d-block mb-2" />
+                <span className="placeholder col-8 d-block mb-2" style={{ height: '1.5rem' }} />
+                <span className="placeholder col-6 d-block" />
+              </div>
             </div>
           </div>
         ))}

@@ -1,12 +1,10 @@
 'use client';
 
-import { Filter, Search, SearchX, X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import useSWR from 'swr';
 
 import { CourseGridCard } from '@/components/courses/course-grid-card';
-import { Button } from '@/components/ui/button';
 import { api, type Category, type CourseCard, type Paged } from '@/lib/api';
 import { toPersianDigits } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -64,11 +62,10 @@ export function CourseBrowser() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  const { data: categories } = useSWR<Category[]>(
-    'categories',
-    () => api.getCategories(),
-    { revalidateOnFocus: false, dedupingInterval: 300_000 },
-  );
+  const { data: categories } = useSWR<Category[]>('categories', () => api.getCategories(), {
+    revalidateOnFocus: false,
+    dedupingInterval: 300_000,
+  });
 
   const params = useMemo(
     () => ({
@@ -103,11 +100,12 @@ export function CourseBrowser() {
   return (
     <div>
       {/* --- search and filter bar ------------------------------------- */}
-      <div className="surface p-4">
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+      <div className="card p-3">
+        <div className="d-flex flex-column flex-sm-row gap-2">
+          <div className="position-relative flex-grow-1">
+            <i
+              className="bi bi-search position-absolute top-50 translate-middle-y text-muted"
+              style={{ insetInlineStart: '0.75rem' }}
               aria-hidden
             />
             <input
@@ -116,7 +114,8 @@ export function CourseBrowser() {
               onChange={(event) => setQuery(event.target.value)}
               placeholder="نام دوره را جست‌وجو کنید…"
               aria-label="جست‌وجوی دوره"
-              className="h-11 w-full rounded-lg border border-input bg-background ps-10 pe-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-primary"
+              className="form-control"
+              style={{ paddingInlineStart: '2.25rem' }}
             />
           </div>
 
@@ -127,7 +126,8 @@ export function CourseBrowser() {
               setPage(1);
             }}
             aria-label="ترتیب نمایش"
-            className="h-11 rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary"
+            className="form-select"
+            style={{ maxWidth: '12rem' }}
           >
             {SORT_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
@@ -136,63 +136,67 @@ export function CourseBrowser() {
             ))}
           </select>
 
-          <Button
-            variant="outline"
+          <button
+            type="button"
+            className="btn btn-outline-secondary text-nowrap"
             onClick={() => setShowFilters((open) => !open)}
             aria-expanded={showFilters}
           >
-            <Filter className="size-4" aria-hidden />
+            <i className="bi bi-funnel me-2" aria-hidden />
             فیلترها
             {activeFilterCount > 0 && (
-              <span className="grid size-5 place-items-center rounded-full bg-primary text-xs text-primary-foreground">
+              <span className="badge rounded-pill text-bg-primary ms-2">
                 {toPersianDigits(activeFilterCount)}
               </span>
             )}
-          </Button>
+          </button>
         </div>
 
         {showFilters && (
-          <div className="mt-4 grid gap-4 border-t border-border pt-4 sm:grid-cols-3">
-            <FilterSelect
-              label="حوزه"
-              value={category}
-              onChange={(value) => {
-                setCategory(value);
-                setPage(1);
-              }}
-              options={[
-                { value: '', label: 'همه حوزه‌ها' },
-                ...(categories ?? []).map((c) => ({
-                  value: c.slug,
-                  label: c.name_fa,
-                })),
-              ]}
-            />
-            <FilterSelect
-              label="سطح"
-              value={difficulty}
-              onChange={(value) => {
-                setDifficulty(value);
-                setPage(1);
-              }}
-              options={DIFFICULTY_FILTERS.map((d) => ({ ...d }))}
-            />
-            <FilterSelect
-              label="بودجه"
-              value={maxPrice}
-              onChange={(value) => {
-                setMaxPrice(value);
-                setPage(1);
-              }}
-              options={BUDGET_FILTERS.map((b) => ({ ...b }))}
-            />
+          <div className="row g-3 border-top mt-3 pt-3">
+            <div className="col-12 col-sm-4">
+              <FilterSelect
+                label="حوزه"
+                value={category}
+                onChange={(value) => {
+                  setCategory(value);
+                  setPage(1);
+                }}
+                options={[
+                  { value: '', label: 'همه حوزه‌ها' },
+                  ...(categories ?? []).map((c) => ({ value: c.slug, label: c.name_fa })),
+                ]}
+              />
+            </div>
+            <div className="col-12 col-sm-4">
+              <FilterSelect
+                label="سطح"
+                value={difficulty}
+                onChange={(value) => {
+                  setDifficulty(value);
+                  setPage(1);
+                }}
+                options={DIFFICULTY_FILTERS.map((d) => ({ ...d }))}
+              />
+            </div>
+            <div className="col-12 col-sm-4">
+              <FilterSelect
+                label="بودجه"
+                value={maxPrice}
+                onChange={(value) => {
+                  setMaxPrice(value);
+                  setPage(1);
+                }}
+                options={BUDGET_FILTERS.map((b) => ({ ...b }))}
+              />
+            </div>
 
             {activeFilterCount > 0 && (
-              <div className="sm:col-span-3">
-                <Button variant="ghost" size="sm" onClick={resetFilters}>
-                  <X className="size-4" aria-hidden />
+              <div className="col-12">
+                <button type="button" className="btn btn-link btn-sm p-0" onClick={resetFilters}>
+                  <i className="bi bi-x-lg me-1" aria-hidden />
                   پاک کردن فیلترها
-                </Button>
+                </button>
               </div>
             )}
           </div>
@@ -201,20 +205,21 @@ export function CourseBrowser() {
 
       {/* --- results ---------------------------------------------------- */}
       {data && (
-        <p className="mt-6 text-sm text-muted-foreground" aria-live="polite">
+        <p className="mt-4 small text-muted" aria-live="polite">
           {toPersianDigits(data.total)} دوره یافت شد
         </p>
       )}
 
       {isLoading && !data ? (
-        <div className="mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+        <div className="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4" aria-busy="true">
           {Array.from({ length: 6 }).map((_, index) => (
-            <div key={index} className="surface overflow-hidden">
-              <div className="skeleton h-40 w-full" />
-              <div className="space-y-3 p-4">
-                <div className="skeleton h-4 w-20" />
-                <div className="skeleton h-5 w-full" />
-                <div className="skeleton h-4 w-24" />
+            <div className="col" key={index}>
+              <div className="card placeholder-glow">
+                <span className="placeholder col-12" style={{ height: '10rem' }} />
+                <div className="card-body">
+                  <span className="placeholder col-4 d-block mb-2" />
+                  <span className="placeholder col-9 d-block" style={{ height: '1.25rem' }} />
+                </div>
               </div>
             </div>
           ))}
@@ -230,9 +235,9 @@ export function CourseBrowser() {
           description="فیلترها را تغییر دهید یا عبارت جست‌وجو را کوتاه‌تر کنید."
           action={
             activeFilterCount > 0 || query ? (
-              <Button variant="outline" onClick={resetFilters}>
+              <button type="button" className="btn btn-outline-primary" onClick={resetFilters}>
                 پاک کردن فیلترها
-              </Button>
+              </button>
             ) : undefined
           }
         />
@@ -240,41 +245,40 @@ export function CourseBrowser() {
         <>
           <div
             className={cn(
-              'mt-4 grid gap-5 sm:grid-cols-2 lg:grid-cols-3',
+              'row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4 mt-0',
               // Dim during a background refetch so the change is visible without
               // the list disappearing.
-              isLoading && 'opacity-60 transition-opacity',
+              isLoading && 'opacity-50',
             )}
           >
             {data.items.map((course) => (
-              <CourseGridCard key={course.id} course={course} />
+              <div className="col" key={course.id}>
+                <CourseGridCard course={course} />
+              </div>
             ))}
           </div>
 
           {totalPages > 1 && (
-            <nav
-              aria-label="صفحه‌بندی"
-              className="mt-10 flex items-center justify-center gap-2"
-            >
-              <Button
-                variant="outline"
-                size="sm"
+            <nav aria-label="صفحه‌بندی" className="d-flex align-items-center justify-content-center gap-2 mt-5">
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page === 1}
               >
                 قبلی
-              </Button>
-              <span className="px-3 text-sm text-muted-foreground">
+              </button>
+              <span className="px-2 small text-muted">
                 صفحه {toPersianDigits(page)} از {toPersianDigits(totalPages)}
               </span>
-              <Button
-                variant="outline"
-                size="sm"
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={page >= totalPages}
               >
                 بعدی
-              </Button>
+              </button>
             </nav>
           )}
         </>
@@ -295,12 +299,12 @@ function FilterSelect({
   options: Array<{ value: string; label: string }>;
 }) {
   return (
-    <label className="block">
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+    <label className="form-label small text-muted w-100 mb-0">
+      {label}
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-primary"
+        className="form-select mt-1"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -322,13 +326,16 @@ function EmptyResult({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="surface mt-6 p-12 text-center">
-      <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-muted">
-        <SearchX className="size-7 text-muted-foreground" aria-hidden />
+    <div className="card text-center p-5 mt-4">
+      <div
+        className="mx-auto d-grid rounded-4 bg-light"
+        style={{ width: '3.5rem', height: '3.5rem', placeItems: 'center' }}
+      >
+        <i className="bi bi-search text-muted fs-4" aria-hidden />
       </div>
-      <h2 className="mt-5 font-bold">{title}</h2>
-      <p className="mt-2 text-sm text-muted-foreground">{description}</p>
-      {action && <div className="mt-6">{action}</div>}
+      <h2 className="h6 fw-bold mt-4">{title}</h2>
+      <p className="small text-muted mt-2">{description}</p>
+      {action && <div className="mt-3">{action}</div>}
     </div>
   );
 }

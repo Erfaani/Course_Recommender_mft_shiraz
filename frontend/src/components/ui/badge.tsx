@@ -1,30 +1,20 @@
-import { cva, type VariantProps } from 'class-variance-authority';
-
 import { cn } from '@/lib/utils';
 
-const badgeVariants = cva(
-  'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold',
-  {
-    variants: {
-      variant: {
-        default: 'bg-primary/10 text-primary',
-        secondary: 'bg-secondary text-secondary-foreground',
-        success: 'bg-success/15 text-success',
-        warning: 'bg-warning/15 text-warning-foreground',
-        destructive: 'bg-destructive text-destructive-foreground shadow-sm',
-        outline: 'border border-border text-foreground',
-        // Rank medallion on a recommendation card.
-        rank: 'size-7 justify-center bg-background/90 font-bold text-foreground shadow-sm backdrop-blur',
-      },
-    },
-    defaultVariants: { variant: 'default' },
-  },
-);
+type Variant = 'primary' | 'secondary' | 'success' | 'warning' | 'danger' | 'light';
 
-export interface BadgeProps
-  extends React.HTMLAttributes<HTMLSpanElement>,
-    VariantProps<typeof badgeVariants> {}
+const VARIANT_CLASS: Record<Variant, string> = {
+  primary: 'text-bg-primary',
+  secondary: 'text-bg-secondary',
+  success: 'text-bg-success',
+  warning: 'text-bg-warning',
+  danger: 'text-bg-danger',
+  light: 'text-bg-light text-body border',
+};
 
-export function Badge({ className, variant, ...props }: BadgeProps) {
-  return <span className={cn(badgeVariants({ variant }), className)} {...props} />;
+export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+  variant?: Variant;
+}
+
+export function Badge({ className, variant = 'primary', ...props }: BadgeProps) {
+  return <span className={cn('badge rounded-pill', VARIANT_CLASS[variant], className)} {...props} />;
 }

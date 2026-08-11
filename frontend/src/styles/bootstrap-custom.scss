@@ -1,0 +1,152 @@
+// Bootstrap, themed to MFT Shiraz's visual identity.
+//
+// Compiled from Bootstrap's own SCSS source (not the prebuilt CSS) so these
+// variables actually take effect — this is the standard, low-effort way to
+// theme Bootstrap without writing custom CSS on top of it. RTL needs no
+// separate build: Bootstrap 5's compiled output already uses CSS logical
+// properties (`margin-inline-start` etc.) throughout, so the same stylesheet
+// mirrors correctly the moment `dir="rtl"` is set on `<html>` — see
+// `src/app/layout.tsx`.
+
+// --- brand palette -----------------------------------------------------------
+// A clean, trustworthy blue on white — inspired by mftshiraz.ir without
+// reproducing it pixel-for-pixel. No gradients, no glassmorphism.
+$blue: #0b5cab;
+$primary: $blue;
+$body-bg: #ffffff;
+$body-color: #212529;
+$light: #f5f6f8; // Light-gray surface for muted sections/cards.
+$secondary: #6c757d;
+
+// --- shape & elevation --------------------------------------------------------
+// "Moderate border radius, minimal shadows" — the brief's words. Bootstrap's
+// own shadow utilities stay available but nothing uses them by default.
+$border-radius: 0.5rem;
+$border-radius-sm: 0.375rem;
+$border-radius-lg: 0.75rem;
+$box-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+$box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+
+// --- typography ----------------------------------------------------------------
+// Estedad's `@font-face` rules live in `src/styles/fonts.css`, imported before
+// this file in layout.tsx, which exposes it as the `--font-estedad` CSS
+// variable; Bootstrap's own font stack just needs to reference it.
+$font-family-sans-serif: var(--font-estedad), Tahoma, 'Segoe UI', system-ui, sans-serif;
+$font-family-base: $font-family-sans-serif;
+$line-height-base: 1.7; // Persian script wants looser leading than Latin.
+
+$link-color: $primary;
+$link-hover-color: darken($primary, 10%);
+
+// --- components ------------------------------------------------------------
+$card-border-color: rgba(0, 0, 0, 0.08);
+$input-border-color: #ced4da;
+$focus-ring-color: rgba($primary, 0.25);
+
+@import 'bootstrap/scss/bootstrap';
+
+// --- app-level rules Bootstrap has no primitive for --------------------------
+
+body {
+  background-color: $body-bg;
+  color: $body-color;
+}
+
+// Latin technology names inside Persian prose must render LTR, or characters
+// like "C#" and "MS Project" reorder visually.
+.latin {
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline-block;
+}
+
+// Skip-to-content link: visually hidden until focused.
+.visually-hidden-focusable-fixed {
+  position: fixed;
+  top: 0.5rem;
+  inset-inline-end: 0.5rem;
+  z-index: 1080;
+}
+
+// Wizard step transition — a small CSS fade/slide instead of a JS animation
+// library, toggled via a class on step change (see components/wizard/wizard.tsx).
+.wizard-step {
+  animation: wizard-step-in 0.25s ease-out;
+}
+@keyframes wizard-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wizard-step {
+    animation: none;
+  }
+}
+
+// Selectable option cards in the wizard (radio/checkbox-backed).
+.option-card {
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+  &:hover {
+    border-color: $primary;
+  }
+  &.is-selected {
+    border-color: $primary;
+    background-color: rgba($primary, 0.06);
+  }
+}
+
+// Match-percentage badge on a recommendation card.
+.match-badge {
+  font-variant-numeric: tabular-nums;
+}
+
+// Admin shell: Bootstrap's own responsive offcanvas (`.offcanvas-lg` on the
+// `<aside>` in admin-shell.tsx) already handles "slide-in drawer below lg,
+// static in-flow sidebar at lg+" with no custom CSS for the drawer itself —
+// it only needs a flex row at lg+ so the now-static aside and the content
+// pane sit side by side instead of stacking.
+.admin-shell {
+  @include media-breakpoint-up(lg) {
+    display: flex;
+    align-items: stretch;
+  }
+}
+
+.admin-content {
+  min-width: 0; // Allow flex children (tables, long text) to shrink below content size.
+  flex: 1 1 auto;
+}
+
+// Homepage hero: two flat, low-opacity circles for depth. No gradients, no
+// blur/glassmorphism — just soft brand-tinted shapes sitting behind the
+// content, per the brief's "clean, not AI-SaaS" visual direction.
+.hero-blob {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  background-color: rgba($primary, 0.06);
+}
+.hero-blob-1 {
+  width: 22rem;
+  height: 22rem;
+  inset-inline-start: -8rem;
+  top: -6rem;
+}
+.hero-blob-2 {
+  width: 16rem;
+  height: 16rem;
+  inset-inline-end: -4rem;
+  bottom: -5rem;
+  background-color: rgba($primary, 0.04);
+}

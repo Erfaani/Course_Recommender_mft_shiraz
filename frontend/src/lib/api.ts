@@ -139,7 +139,8 @@ export interface LearningPath {
 export interface RecommendationResult {
   run_id: string;
   items: RecommendationItem[];
-  learning_path: LearningPath | null;
+  /** One roadmap per selected interest — never one path mixing subjects. */
+  learning_paths: LearningPath[];
   profile_completeness: number;
   used_fallback: boolean;
   filtered_out_count: number;
@@ -278,15 +279,19 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return payload as T;
 }
 
-/** Pull a displayable Persian message out of an error body. */
+/**
+ * Pull a displayable Persian message out of an error body.
+ *
+ * The Django backend's exception handler (`common/exceptions.py`) always
+ * normalises errors to `{"detail": "<Persian sentence>"}`, with per-field
+ * validation errors available separately under `errors` for a form that
+ * wants them — unlike the old FastAPI build, `detail` here is never an
+ * array of issue objects, so no special-casing for that shape is needed.
+ */
 function extractMessage(payload: unknown, status: number): string {
   if (payload && typeof payload === 'object' && 'detail' in payload) {
     const detail = (payload as { detail: unknown }).detail;
     if (typeof detail === 'string') return detail;
-    // FastAPI validation errors arrive as an array of issue objects.
-    if (Array.isArray(detail) && detail.length > 0) {
-      return 'اطلاعات ارسال‌شده معتبر نیست. لطفاً پاسخ‌ها را بررسی کنید.';
-    }
   }
   if (status === 404) return 'موردی یافت نشد.';
   if (status === 429) return 'تعداد درخواست‌ها زیاد است. کمی بعد تلاش کنید.';

@@ -5,7 +5,7 @@ interface StatCardProps {
   label: string;
   value: number | string | null;
   hint?: string;
-  icon?: React.ComponentType<{ className?: string }>;
+  icon?: string;
   /** Draws attention to a number that represents work outstanding. */
   tone?: 'default' | 'warning' | 'success' | 'destructive';
 }
@@ -17,28 +17,28 @@ interface StatCardProps {
  * different facts, and conflating them would misreport a brand-new deployment as
  * having a 0% success rate.
  */
-export function StatCard({ label, value, hint, icon: Icon, tone = 'default' }: StatCardProps) {
+export function StatCard({ label, value, hint, icon, tone = 'default' }: StatCardProps) {
   const toneClass = {
-    default: 'text-foreground',
-    warning: 'text-warning-foreground',
+    default: 'text-body',
+    warning: 'text-warning-emphasis',
     success: 'text-success',
-    destructive: 'text-destructive',
+    destructive: 'text-danger',
   }[tone];
 
   return (
-    <div className="surface p-5">
-      <div className="flex items-start justify-between gap-3">
-        <span className="text-sm text-muted-foreground">{label}</span>
-        {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
+    <div className="card h-100 p-3">
+      <div className="d-flex align-items-start justify-content-between gap-2">
+        <span className="small text-muted">{label}</span>
+        {icon && <i className={cn('bi', icon, 'text-muted')} aria-hidden />}
       </div>
-      <p className={cn('mt-2 text-2xl font-bold', toneClass)}>
+      <p className={cn('mt-2 fs-4 fw-bold mb-0', toneClass)}>
         {value === null || value === undefined
           ? '—'
           : typeof value === 'number'
             ? toPersianDigits(value.toLocaleString('en-US'))
             : value}
       </p>
-      {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
+      {hint && <p className="mt-1 small text-muted mb-0">{hint}</p>}
     </div>
   );
 }
