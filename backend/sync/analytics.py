@@ -200,10 +200,14 @@ class AnalyticsService:
         from engine.recommender.taxonomy import NON_SUBJECT_CATEGORY_NAMES
 
         rows = (
-            Category.objects.filter(course__recommendationitem__created_at__gte=since)
+            # `courses`, not `course`: Course.categories declares
+            # related_name="courses", so that is the reverse accessor from
+            # Category. The singular form raised FieldError on every request,
+            # which surfaced as "loading analytics failed" in the admin UI.
+            Category.objects.filter(courses__recommendationitem__created_at__gte=since)
             .exclude(name_fa__in=NON_SUBJECT_CATEGORY_NAMES)
             .values("name_fa", "slug")
-            .annotate(count=Count("course__recommendationitem"))
+            .annotate(count=Count("courses__recommendationitem"))
             .order_by("-count")[:10]
         )
         rows = list(rows)
