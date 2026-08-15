@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 
 import environ
+from corsheaders.defaults import default_headers
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -146,6 +147,13 @@ STORAGES = {
 CORS_ALLOWED_ORIGINS = env.list("CORS_ORIGINS", default=["http://localhost:3000"])
 CORS_ALLOW_CREDENTIALS = True
 CORS_EXPOSE_HEADERS = ["X-Session-Id", "X-Request-Id"]
+# Exposing a header only lets the browser *read* it off a response; sending one
+# needs it allowed as well, and `X-Session-Id` rides on every non-anonymous
+# request from `lib/api.ts`. Without this the preflight omits the header, the
+# browser blocks the request, and the whole anonymous wizard fails with a
+# connection error. It stays hidden under nginx and under `next dev`, since both
+# make the API same-origin — it only surfaces on a genuinely cross-origin client.
+CORS_ALLOW_HEADERS = [*default_headers, "x-session-id"]
 
 # ---------------------------------------------------------------------- drf
 
