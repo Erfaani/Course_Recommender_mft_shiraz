@@ -50,14 +50,14 @@ export function RecommendationCard({ item, runId }: RecommendationCardProps) {
   const isBestMatch = item.rank === 1;
 
   return (
-    <article className={cn('card h-100 shadow-sm', isBestMatch && 'border-primary border-2')}>
+    <article className={cn('card surface-interactive h-100 shadow-sm', isBestMatch && 'border-primary border-2')}>
       {isBestMatch && (
         <div className="bg-primary text-white text-center small fw-semibold py-1">
           <i className="bi bi-trophy-fill me-1" aria-hidden />
           نزدیک‌ترین دوره به هدف شما
         </div>
       )}
-      <div className="position-relative">
+      <div className="position-relative media-zoom">
         {course.image_url ? (
           // eslint-disable-next-line @next/next/no-img-element -- images are on
           // the institute's WordPress host, not a configured next/image remote
@@ -80,7 +80,7 @@ export function RecommendationCard({ item, runId }: RecommendationCardProps) {
 
         <span
           className={cn(
-            'position-absolute top-0 start-0 m-2 badge rounded-circle fw-bold',
+            'position-absolute top-0 start-0 m-2 badge badge-floating rounded-circle fw-bold',
             isBestMatch ? 'text-bg-primary' : 'text-bg-light border',
           )}
           style={{ width: '1.75rem', height: '1.75rem', display: 'grid', placeItems: 'center' }}
@@ -88,7 +88,7 @@ export function RecommendationCard({ item, runId }: RecommendationCardProps) {
           {toPersianDigits(item.rank)}
         </span>
         {discount !== null && (
-          <span className="position-absolute top-0 end-0 m-2 badge text-bg-danger">
+          <span className="position-absolute top-0 end-0 m-2 badge badge-floating text-bg-danger">
             {toPersianDigits(discount)}٪ تخفیف
           </span>
         )}

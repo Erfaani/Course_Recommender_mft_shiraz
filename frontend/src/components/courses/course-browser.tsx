@@ -245,7 +245,7 @@ export function CourseBrowser() {
         <>
           <div
             className={cn(
-              'row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4 mt-0',
+              'row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4 mt-0 stagger-grid',
               // Dim during a background refetch so the change is visible without
               // the list disappearing.
               isLoading && 'opacity-50',

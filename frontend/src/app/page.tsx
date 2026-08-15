@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { SiteFooter } from '@/components/landing/site-footer';
+import { SiteHeader } from '@/components/layout/site-header';
 
 /**
  * Landing page.
@@ -15,26 +16,23 @@ import { SiteFooter } from '@/components/landing/site-footer';
 export default function HomePage() {
   return (
     <div className="d-flex flex-column min-vh-100">
-      <header className="border-bottom bg-white">
-        <nav className="container d-flex align-items-center justify-content-between py-3">
-          <Link href="/" className="d-flex align-items-center gap-2 fw-bold text-decoration-none text-dark">
-            <span
-              className="d-grid rounded-2 bg-primary text-white"
-              style={{ width: '2rem', height: '2rem', placeItems: 'center' }}
-            >
-              <i className="bi bi-mortarboard" aria-hidden />
-            </span>
-            مجتمع فنی تهران — شیراز
-          </Link>
-          <Link href="/courses" className="d-none d-sm-inline-block text-decoration-none text-muted small">
+      <SiteHeader
+        logo
+        brand="مجتمع فنی تهران — نمایندگی شیراز"
+        action={
+          <Link
+            href="/courses"
+            className="d-none d-sm-inline-flex align-items-center gap-1 text-decoration-none text-muted small"
+          >
             همه دوره‌ها
           </Link>
-        </nav>
-      </header>
+        }
+      />
 
       <main id="main" className="hero-section flex-grow-1 d-flex align-items-center position-relative overflow-hidden">
         <span className="hero-blob hero-blob-1" aria-hidden />
         <span className="hero-blob hero-blob-2" aria-hidden />
+        <span className="hero-blob hero-blob-3" aria-hidden />
 
         <div className="container py-5 position-relative">
           <div className="mx-auto text-center" style={{ maxWidth: '40rem' }}>
@@ -55,25 +53,32 @@ export default function HomePage() {
               <i className="bi bi-arrow-left ms-2" aria-hidden />
             </Link>
 
-            <div className="d-flex flex-wrap justify-content-center gap-3 gap-sm-4 mt-4">
-              <span className="d-inline-flex align-items-center gap-1 small text-muted">
-                <i className="bi bi-lightning-charge-fill text-primary" aria-hidden />
-                کمتر از ۲ دقیقه
-              </span>
-              <span className="d-inline-flex align-items-center gap-1 small text-muted">
-                <i className="bi bi-incognito text-primary" aria-hidden />
-                بدون نیاز به ثبت‌نام
-              </span>
-              <span className="d-inline-flex align-items-center gap-1 small text-muted">
-                <i className="bi bi-graph-up-arrow text-primary" aria-hidden />
-                پیشنهاد شخصی‌سازی‌شده
-              </span>
+            <div className="row row-cols-3 g-2 g-sm-3 mt-4 mx-auto stagger-grid" style={{ maxWidth: '30rem' }}>
+              <HeroStat icon="lightning-charge-fill" label="کمتر از ۲ دقیقه" />
+              <HeroStat icon="incognito" label="بدون نیاز به ثبت‌نام" />
+              <HeroStat icon="graph-up-arrow" label="پیشنهاد شخصی‌سازی‌شده" />
             </div>
           </div>
         </div>
       </main>
 
       <SiteFooter />
+    </div>
+  );
+}
+
+function HeroStat({ icon, label }: { icon: string; label: string }) {
+  return (
+    <div className="col">
+      <div className="surface-interactive card border-0 shadow-sm h-100 p-2 p-sm-3 text-center">
+        <span
+          className="d-grid mx-auto rounded-circle bg-primary bg-opacity-10 text-primary mb-2"
+          style={{ width: '2.25rem', height: '2.25rem', placeItems: 'center' }}
+        >
+          <i className={`bi bi-${icon}`} aria-hidden />
+        </span>
+        <span className="small fw-medium">{label}</span>
+      </div>
     </div>
   );
 }

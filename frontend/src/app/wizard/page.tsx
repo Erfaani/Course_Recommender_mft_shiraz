@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 
+import { SiteHeader } from '@/components/layout/site-header';
 import { Wizard } from '@/components/wizard/wizard';
 
 export const metadata: Metadata = {
@@ -14,13 +14,7 @@ export const metadata: Metadata = {
 export default function WizardPage() {
   return (
     <div className="min-vh-100">
-      <header className="sticky-top border-bottom bg-white">
-        <div className="container d-flex align-items-center justify-content-between" style={{ height: '4rem' }}>
-          <Link href="/" className="fw-bold text-decoration-none text-dark">
-            مشاور هوشمند دوره‌ها
-          </Link>
-        </div>
-      </header>
+      <SiteHeader brand="مشاور هوشمند دوره‌ها" />
 
       <main id="main" className="container py-5">
         <Wizard />

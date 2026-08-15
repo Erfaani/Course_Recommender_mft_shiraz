@@ -142,7 +142,7 @@ export function ResultsView({ runId }: { runId: string }) {
         </Notice>
       )}
 
-      <section aria-label="دوره‌های پیشنهادی" className="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+      <section aria-label="دوره‌های پیشنهادی" className="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4 stagger-grid">
         {result.items.map((item) => (
           <div className="col" key={item.course.id}>
             <RecommendationCard item={item} runId={result.run_id} />

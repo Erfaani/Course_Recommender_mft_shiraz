@@ -95,19 +95,161 @@ body {
   cursor: pointer;
   transition:
     border-color 0.15s ease,
-    background-color 0.15s ease;
+    background-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
   &:hover {
     border-color: $primary;
+    box-shadow: $box-shadow-sm;
+    transform: translateY(-2px);
   }
   &.is-selected {
     border-color: $primary;
     background-color: rgba($primary, 0.06);
+    box-shadow: 0 0 0 1px rgba($primary, 0.15);
   }
 }
 
-// Match-percentage badge on a recommendation card.
+// Match-percentage badge on a recommendation card. Kept a plain badge per the
+// brief ("do not over-design the recommendation cards") — just a soft pop-in
+// on mount rather than a decorative gauge.
 .match-badge {
   font-variant-numeric: tabular-nums;
+  animation: badge-pop 0.3s ease-out backwards;
+}
+@keyframes badge-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .match-badge {
+    animation: none;
+  }
+}
+
+// --- interactive elevation (course/recommendation cards) --------------------
+// Flat colours only — no gradients, no glassmorphism, matching the hero
+// blobs' rule above. Depth comes from shadow + motion instead.
+.surface-interactive {
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+.surface-interactive:hover,
+.surface-interactive:focus-within {
+  transform: translateY(-0.25rem);
+  box-shadow:
+    0 1.25rem 2rem -1rem rgba($primary, 0.22),
+    0 0.5rem 1rem -0.5rem rgba(0, 0, 0, 0.08);
+  border-color: rgba($primary, 0.3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .surface-interactive {
+    transition: none;
+  }
+  .surface-interactive:hover,
+  .surface-interactive:focus-within {
+    transform: none;
+  }
+}
+
+// Image crop inside an interactive card zooms slightly on hover.
+.media-zoom {
+  overflow: hidden;
+}
+.media-zoom img {
+  transition: transform 0.35s ease;
+}
+.surface-interactive:hover .media-zoom img {
+  transform: scale(1.06);
+}
+
+// Badges pinned over a card image need their own lift to read as "floating"
+// rather than flat-printed on the photo.
+.badge-floating {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+}
+
+// Staggered entrance for card grids — the same fade/slide-up language as
+// `.wizard-step` above, applied per-item instead of a scroll-triggered JS
+// library.
+.stagger-grid > * {
+  animation: grid-item-in 0.4s ease-out backwards;
+}
+@for $i from 1 through 12 {
+  .stagger-grid > *:nth-child(#{$i}) {
+    animation-delay: #{$i * 0.05}s;
+  }
+}
+@keyframes grid-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stagger-grid > * {
+    animation: none;
+  }
+}
+
+// Buttons get a small lift on hover/press across the app.
+.btn {
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 0.5rem 1rem -0.5rem rgba($primary, 0.5);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+  .btn:hover:not(:disabled),
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+// Sticky site header: transparent until the page scrolls, then a soft shadow
+// separates it from the content — no blur (see "no glassmorphism" above).
+.site-header {
+  border-bottom: 1px solid transparent;
+  transition:
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+  z-index: 1030;
+}
+.site-header-scrolled {
+  border-color: $card-border-color;
+  box-shadow: $box-shadow-sm;
+}
+.site-header-brand {
+  transition: opacity 0.15s ease;
+}
+.site-header-brand:hover {
+  opacity: 0.75;
 }
 
 // Admin shell: Bootstrap's own responsive offcanvas (`.offcanvas-lg` on the
@@ -127,15 +269,17 @@ body {
   flex: 1 1 auto;
 }
 
-// Homepage hero: two flat, low-opacity circles for depth. No gradients, no
+// Homepage hero: flat, low-opacity circles for depth. No gradients, no
 // blur/glassmorphism — just soft brand-tinted shapes sitting behind the
-// content, per the brief's "clean, not AI-SaaS" visual direction.
+// content, per the brief's "clean, not AI-SaaS" visual direction. A slow,
+// gentle float keeps them from feeling like a static background image.
 .hero-blob {
   position: absolute;
   z-index: 0;
   pointer-events: none;
   border-radius: 50%;
   background-color: rgba($primary, 0.06);
+  animation: hero-blob-float 9s ease-in-out infinite;
 }
 .hero-blob-1 {
   width: 22rem;
@@ -149,4 +293,27 @@ body {
   inset-inline-end: -4rem;
   bottom: -5rem;
   background-color: rgba($primary, 0.04);
+  animation-delay: -4s;
+}
+.hero-blob-3 {
+  width: 11rem;
+  height: 11rem;
+  inset-inline-start: 48%;
+  top: -4rem;
+  background-color: rgba($primary, 0.05);
+  animation-delay: -2s;
+}
+@keyframes hero-blob-float {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(0.75rem) scale(1.03);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-blob {
+    animation: none;
+  }
 }

@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 
 import { CourseBrowser } from '@/components/courses/course-browser';
 import { SiteFooter } from '@/components/landing/site-footer';
+import { SiteHeader } from '@/components/layout/site-header';
 
 export const metadata: Metadata = {
   title: 'همه دوره‌ها',
@@ -14,16 +15,14 @@ export const metadata: Metadata = {
 export default function CoursesPage() {
   return (
     <div className="min-vh-100">
-      <header className="sticky-top border-bottom bg-white">
-        <nav className="container d-flex align-items-center justify-content-between" style={{ height: '4rem' }}>
-          <Link href="/" className="fw-bold text-decoration-none text-dark">
-            مشاور هوشمند دوره‌ها
-          </Link>
+      <SiteHeader
+        brand="مشاور هوشمند دوره‌ها"
+        action={
           <Link href="/wizard" className="btn btn-primary btn-sm">
             یافتن دوره مناسب
           </Link>
-        </nav>
-      </header>
+        }
+      />
 
       <main id="main" className="container py-5">
         <div className="text-center">

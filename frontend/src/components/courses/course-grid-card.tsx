@@ -19,9 +19,9 @@ export function CourseGridCard({ course }: { course: CourseCard }) {
   return (
     <Link
       href={`/courses/${encodeURIComponent(course.slug)}`}
-      className="card h-100 text-decoration-none text-body shadow-sm"
+      className="card surface-interactive h-100 text-decoration-none text-body shadow-sm"
     >
-      <div className="position-relative">
+      <div className="position-relative media-zoom">
         {course.image_url ? (
           /* eslint-disable-next-line @next/next/no-img-element -- served from the
              institute's WordPress host; see next.config.mjs remotePatterns. */
@@ -38,7 +38,7 @@ export function CourseGridCard({ course }: { course: CourseCard }) {
           </div>
         )}
         {discount !== null && (
-          <Badge variant="danger" className="position-absolute top-0 end-0 m-2">
+          <Badge variant="danger" className="position-absolute top-0 end-0 m-2 badge-floating">
             {toPersianDigits(discount)}٪ تخفیف
           </Badge>
         )}
