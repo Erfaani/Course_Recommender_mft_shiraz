@@ -17,7 +17,7 @@ The learner-facing UI is entirely Persian and right-to-left. The code, schema,
 comments and docs are all English.
 
 <p align="center">
-  <img src="docs/images/03-results.png" alt="Recommendation results in Persian, showing five ranked course cards with match percentages and a generated learning path" width="900">
+  <img src="docs/images/03-results.png" alt="Recommendation results in Persian: five ranked course cards with fit scores, what was read from the free text, and phased learning roadmaps" width="900">
 </p>
 
 ---
@@ -48,13 +48,17 @@ catalogue — 266 synced courses, 132 of them currently active.
 | | |
 |---|---|
 | <img src="docs/images/01-landing.png" alt="Landing page" width="420"> | <img src="docs/images/02-wizard.png" alt="Questionnaire step" width="420"> |
-| **Landing.** One button. The entire pitch is "answer a few questions, get a course". | **The questionnaire.** Seven steps, all served from the database, so staff can reword a question without a deploy. |
+| **Landing.** Two ways in: answer a few questions, or just write what you want. Below the fold: how it works, how recommendations are built, and learning paths the catalogue can actually serve. | **The questionnaire.** Eight steps, all served from the database, so staff can reword a question without a deploy. The last one, free text, is optional. |
 | <img src="docs/images/04-courses.png" alt="Course catalogue browser" width="420"> | <img src="docs/images/05-course-detail.png" alt="Course detail page" width="420"> |
 | **Browsing.** For people who'd rather skip the wizard and look around. | **Course detail.** Price, objectives, prerequisites, and a link out to the institute's own enrolment page. |
+| <img src="docs/images/15-free-text.png" alt="Text-only mode: one box to describe what you want to learn" width="420"> | |
+| **Text only.** `/wizard?mode=text`: describe your goal, what you already know, your time and budget in Persian or English. What was understood is shown back on the results page. | |
 
-The results page is the one at the top of this README. Each card carries a match
-percentage, a list of reasons, and the price. Underneath, the engine assembles
-learning *paths* — ordered sequences where each course builds on the last.
+The results page is the one at the top of this README. Each card carries a fit
+score (relative to this list, not a probability), a list of reasons, and the
+price. Underneath, the planner builds a roadmap per interest: phases with
+objectives, courses in prerequisite order, and the gaps no course in the
+catalogue covers, stated rather than papered over.
 
 ### On a phone
 
@@ -616,3 +620,7 @@ isn't a replacement for the official catalogue.
 
 Third-party dependencies keep their own licences. Their presence doesn't make
 this project open source.
+
+---
+
+<p align="center">طراحی و توسعه توسط <a href="https://github.com/Erfaani"><b>عرفان جویبار</b></a></p>

@@ -27,10 +27,23 @@ import {
 
 const INTERNAL_API = process.env.INTERNAL_API_URL ?? 'http://localhost:8000';
 
+/**
+ * The route parameter arrives still percent-encoded, and most slugs are
+ * themselves percent-encoded Persian. Decoding once before re-encoding keeps
+ * the API call from being encoded twice, which made nearly every page 404.
+ */
+function decodeParam(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 async function fetchCourse(slug: string): Promise<CourseDetail | null> {
   try {
     const response = await fetch(
-      `${INTERNAL_API}/api/v1/courses/${encodeURIComponent(slug)}`,
+      `${INTERNAL_API}/api/v1/courses/${encodeURIComponent(decodeParam(slug))}`,
       // Course data changes only when the institute updates it and a sync runs,
       // so a 5-minute cache is generous and keeps the page fast.
       { next: { revalidate: 300 } },

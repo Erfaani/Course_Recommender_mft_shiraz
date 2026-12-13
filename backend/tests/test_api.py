@@ -241,3 +241,14 @@ class TestValidation:
         response = APIClient().get("/api/v1/tracks")
         assert response.status_code == 200
         assert isinstance(response.json(), list)
+
+
+def test_course_detail_accepts_percent_encoded_persian_slugs(catalogue) -> None:
+    from urllib.parse import quote
+
+    course = catalogue["python"]
+    course.slug = "%d9%be%d8%a7%db%8c%d8%aa%d9%88%d9%86-1"  # As WordPress stores it.
+    course.save(update_fields=["slug"])
+    response = APIClient().get(f"/api/v1/courses/{quote(course.slug, safe='')}")
+    assert response.status_code == 200
+    assert response.json()["title_fa"] == course.title_fa
