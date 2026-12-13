@@ -77,6 +77,18 @@ export function SiteFooter() {
             قیمت‌ها و اطلاعات دوره‌ها از سایت رسمی آموزشگاه دریافت می‌شود و ممکن است
             تغییر کند. برای اطلاعات قطعی، صفحه رسمی هر دوره را ببینید.
           </p>
+          <p className="mt-2 mb-0">
+            طراحی و توسعه توسط{' '}
+            <a
+              href="https://www.linkedin.com/in/erfanjouybar"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="link-secondary fw-semibold"
+            >
+              عرفان جویبار
+              <i className="bi bi-linkedin ms-1" aria-hidden />
+            </a>
+          </p>
         </div>
       </div>
     </footer>
