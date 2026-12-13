@@ -12,6 +12,6 @@ flowchart TD
     H --> I{"score ≥\nMIN_CONFIDENCE_THRESHOLD?"}
     I -->|no, drop| I
     I -->|yes, keep top N| J["Explain\nLLM provider (local template\nby default, rephrase-only)"]
-    J --> K["Learning path ordering\nprerequisite depth → difficulty\n→ curated skill → price"]
+    J --> K["Roadmap planner\none per interest, whole catalogue\nskill graph → prerequisite closure\n→ topological order → phases, gaps"]
     K --> L[("Persist\nRecommendationRun + Items\n+ LearningPath (audit trail)")]
     L --> M["RecommendationOut\nitems, match_percent, reasons,\nlearning_path"]

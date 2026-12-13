@@ -158,8 +158,8 @@ takes `(list[Course], UserProfile)` and returns a result. It performs no I/O —
 Django ORM call anywhere in `engine/recommender/` or `engine/nlp/` — the
 `recommendations` app's `services.py` loads candidates and persists the outcome.
 That is why `tests/test_recommender.py` exercises real scoring behaviour with
-plain duck-typed objects and no database, fixtures or mocks (100 tests, zero
-`@pytest.mark.django_db` usage).
+plain duck-typed objects and no database, fixtures or mocks (the only tests that
+touch a database are the API scenarios in `tests/test_api.py`).
 
 ---
 
@@ -204,7 +204,8 @@ returns the answers already recorded.
 ### Generating a recommendation
 
 ```
- 1. load answers  ──▶ newest revision per question ──▶ UserProfile
+ 1. load answers  ──▶ newest revision per question + free text read by rules ──▶ UserProfile
+                     (nothing that names a subject, goal or level ──▶ 422)
  2. load candidates ─▶ active, not hidden, not deleted (eager-loaded relations)
  3. semantic retrieval ─▶ embed the profile query ─▶ k-NN over the vector store
  4. hard filters   ──▶ drop archived / hidden / over-budget
@@ -212,7 +213,7 @@ returns the answers already recorded.
  6. dedupe         ──▶ one representative per course family
  7. confidence gate ─▶ withhold anything below MIN_CONFIDENCE_THRESHOLD
  8. explain        ──▶ reason codes ─▶ Persian sentences
- 9. learning path  ──▶ pedagogical ordering of the selected courses
+ 9. roadmaps      ──▶ one per interest, planned over the skill graph (curriculum.py)
 10. persist        ──▶ RecommendationRun + items + path
 ```
 
@@ -230,7 +231,7 @@ flowchart TD
     H --> I{"score ≥\nMIN_CONFIDENCE_THRESHOLD?"}
     I -->|no, drop| I
     I -->|yes, keep top N| J["Explain\nLLM provider (local template\nby default, rephrase-only)"]
-    J --> K["Learning path ordering\nprerequisite depth → difficulty\n→ curated skill → price"]
+    J --> K["Roadmap planner\none per interest, whole catalogue\nskill graph → prerequisite closure\n→ topological order → phases, gaps"]
     K --> L[("Persist\nRecommendationRun + Items\n+ LearningPath (audit trail)")]
     L --> M["RecommendationOut\nitems, match_percent, reasons,\nlearning_path"]
 ```
@@ -292,23 +293,33 @@ derived from the title with explicit cohort markers stripped (`گروه N`, `ت�
 usually carries level meaning — `زبان انگلیسی A1.1` and `B2.1` are different
 courses, and `پکیج ... 1` and `... 2` are a sequence.
 
-### Learning paths
+### Roadmaps
 
-Ordering is pedagogical, not score-based, which is the whole point — sorting by
-score routinely places an advanced course before its own prerequisite. The
-composite sort key is:
+Ordering is pedagogical, not score-based — sorting by score routinely places an
+advanced course before its own prerequisite. `engine/recommender/learning_path.py`
+plans one roadmap per interest, deterministically, over a hand-curated skill
+graph in `engine/recommender/curriculum.py` (91 skills, 27 tracks):
 
-1. prerequisite depth, where an edge was recoverable from the prose;
-2. difficulty rank;
-3. position in a curated per-subject skill progression;
-4. price, as a stable tie-break favouring a cheaper start.
+1. **destination** — the track's target skills, with skills named in the free
+   text first;
+2. **starting point** — skills the visitor knows are skipped; skills assumed from
+   their level are skipped but shown as assumed;
+3. **prerequisites** — closure over the graph's `requires` edges plus the
+   prerequisites the institute publishes on each course page, in topological
+   order;
+4. **courses** — one active course per skill (within budget, a real course over a
+   workshop, matching level, then the engine's score, then price); a skill with
+   no course is reported as a **gap**, never filled with an unrelated course;
+5. **pace** — 3 to 6 steps depending on weekly hours, the rest listed for later;
+6. **phases** — grouped with an objective and the outcomes the course pages
+   publish.
 
-A total order over stable proxies rather than a topological sort: the recoverable
-prerequisite graph is too sparse (40% coverage, mostly prose) for a partial order
-to be useful.
-
-Calendar estimates are published only when ≥60% of steps have a *real* duration.
-Otherwise `estimated_weeks` is `null` and the UI omits it.
+Languages use a CEFR ladder instead. Totals (cost, hours, weeks) are published
+only when **every** step's figure is known; otherwise the field is `null`, the UI
+omits it, and the weekly plan gives pacing advice instead of a number. The
+planner runs over the whole catalogue, not only the ranked top N, and reuses the
+engine's scores. `manage.py evaluate_engine` checks prerequisite order against
+28 labelled cases.
 
 ---
 

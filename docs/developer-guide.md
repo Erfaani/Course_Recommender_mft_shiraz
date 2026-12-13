@@ -113,7 +113,7 @@ backend/
 │   ├── admin_views.py         Sync control, analytics, settings
 │   └── management/commands/  run_scheduler (Docker) + sync_courses/reindex/
 │                              refresh_popularity/prune (cron, one-shot)
-└── tests/                   100 tests, zero database dependency
+└── tests/                   ~150 tests; only test_api.py needs a database
 
 frontend/src/
 ├── app/                    App Router. `admin/` is client-gated, API-enforced
@@ -195,7 +195,7 @@ if curious) — `CharField` + `choices` just stores what you tell it to.
 
 ```bash
 cd backend
-python -m pytest tests/ -q                       # 100 tests, <1s
+python -m pytest -q                              # ~150 tests; test_api.py needs local PostgreSQL
 python -m pytest tests/test_extractors.py -v     # extraction only
 ```
 
