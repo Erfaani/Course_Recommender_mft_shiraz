@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from django.db import transaction
+from django.db.models import F
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -19,22 +20,37 @@ from catalog.models import Course
 from catalog.serializers import CourseCardSerializer
 from common.enums import FeedbackKind
 from common.session import resolve_session
-from recommendations.models import Feedback
+from recommendations.models import Feedback, RecommendationRun
 from recommendations.serializers import (
     EventSerializer,
     FeedbackSerializer,
     RecommendationRequestSerializer,
+    serialize_path,
 )
-from recommendations.services import RecommendationService
+from recommendations.services import RecommendationService, describe_interpretation
 from sync.models import CourseViewEvent
+
+
+def _bump(course_id: int | None, column: str | None) -> None:
+    """Add one to a course counter, in the database so no update is lost."""
+    if course_id and column:
+        Course.objects.filter(pk=course_id).update(**{column: F(column) + 1})
+
+
+def _existing(model, pk):
+    """The id if the row exists, else ``None``: a stale id must not cause a 500."""
+    return pk if pk and model.objects.filter(pk=pk).exists() else None
 
 
 class RecommendationsView(APIView):
     """Generate recommendations for a completed (or partial) questionnaire."""
 
     permission_classes = [AllowAny]
+    throttle_scope = "recommend"
 
-    @transaction.atomic
+    # Not wrapped in a transaction: embedding and scoring take most of the time
+    # and would hold a database connection open for nothing. The service opens
+    # one around its writes.
     def post(self, request):
         payload = RecommendationRequestSerializer(data=request.data)
         payload.is_valid(raise_exception=True)
@@ -51,26 +67,6 @@ class RecommendationsView(APIView):
             top_n=data.get("top_n"),
             include_learning_path=data.get("include_learning_path", True),
         )
-
-        now = datetime.now(timezone.utc)
-
-        if not bundle.result.items:
-            # An honest empty state beats padding the list with poor matches.
-            session.is_completed = True
-            session.completed_at = now
-            session.save(update_fields=["is_completed", "completed_at"])
-            return Response(
-                {
-                    "run_id": str(bundle.run.id),
-                    "items": [],
-                    "learning_paths": [],
-                    "profile_completeness": bundle.profile.completeness,
-                    "used_fallback": bundle.result.used_fallback,
-                    "filtered_out_count": bundle.result.filtered_out_count,
-                    "total_candidates": bundle.result.candidate_count,
-                    "generated_at": bundle.run.created_at or now,
-                }
-            )
 
         items = []
         for rank, scored in enumerate(bundle.result.items, start=1):
@@ -98,44 +94,17 @@ class RecommendationsView(APIView):
                 }
             )
 
-        paths_out = [
-            {
-                "title_fa": plan.title_fa,
-                "summary_fa": plan.summary_fa,
-                "total_hours": plan.total_hours,
-                "total_cost_toman": (
-                    int(plan.total_cost_toman) if plan.total_cost_toman is not None else None
-                ),
-                "estimated_weeks": plan.estimated_weeks,
-                "steps": [
-                    {
-                        "step_number": step.step_number,
-                        "title_fa": step.title_fa,
-                        "rationale_fa": step.rationale_fa,
-                        "estimated_hours": step.estimated_hours,
-                        "is_optional": step.is_optional,
-                        "course": CourseCardSerializer(step.course).data if step.course else None,
-                    }
-                    for step in plan.steps
-                ],
-            }
-            for plan in bundle.plans
-        ]
-
-        session.is_completed = True
-        session.completed_at = now
-        session.save(update_fields=["is_completed", "completed_at"])
-
         return Response(
             {
                 "run_id": str(bundle.run.id),
                 "items": items,
-                "learning_paths": paths_out,
+                "learning_paths": [serialize_path(plan) for plan in bundle.plans],
+                "interpretation": describe_interpretation(bundle.profile),
                 "profile_completeness": bundle.profile.completeness,
                 "used_fallback": bundle.result.used_fallback,
                 "filtered_out_count": bundle.result.filtered_out_count,
                 "total_candidates": bundle.result.candidate_count,
-                "generated_at": bundle.run.created_at or now,
+                "generated_at": bundle.run.created_at,
             }
         )
 
@@ -148,6 +117,7 @@ class FeedbackView(APIView):
     """
 
     permission_classes = [AllowAny]
+    throttle_scope = "write"
 
     @transaction.atomic
     def post(self, request):
@@ -161,23 +131,19 @@ class FeedbackView(APIView):
         Feedback.objects.create(
             session=session,
             user=user,
-            run_id=data.get("run_id"),
-            course_id=data.get("course_id"),
+            run_id=_existing(RecommendationRun, data.get("run_id")),
+            course_id=_existing(Course, data.get("course_id")),
             kind=data["kind"],
             rating=data.get("rating"),
             comment=data.get("comment"),
         )
 
-        course_id = data.get("course_id")
-        if course_id:
-            course = Course.objects.filter(pk=course_id).first()
-            if course is not None:
-                if data["kind"] in (FeedbackKind.RELEVANT, FeedbackKind.ENROLLED):
-                    course.positive_feedback_count += 1
-                    course.save(update_fields=["positive_feedback_count"])
-                elif data["kind"] == FeedbackKind.NOT_RELEVANT:
-                    course.negative_feedback_count += 1
-                    course.save(update_fields=["negative_feedback_count"])
+        column = {
+            FeedbackKind.RELEVANT: "positive_feedback_count",
+            FeedbackKind.ENROLLED: "positive_feedback_count",
+            FeedbackKind.NOT_RELEVANT: "negative_feedback_count",
+        }.get(data["kind"])
+        _bump(data.get("course_id"), column)
 
         return Response(status=204)
 
@@ -186,6 +152,7 @@ class EventsView(APIView):
     """Record a lightweight engagement event for analytics."""
 
     permission_classes = [AllowAny]
+    throttle_scope = "write"
 
     @transaction.atomic
     def post(self, request):
@@ -196,23 +163,16 @@ class EventsView(APIView):
         session = resolve_session(request)
 
         CourseViewEvent.objects.create(
-            course_id=data.get("course_id"),
+            course_id=_existing(Course, data.get("course_id")),
             session_id=str(session.id),
             event_type=data["event_type"][:32],
             occurred_at=datetime.now(timezone.utc),
             context=data.get("context", {}),
         )
 
-        course_id = data.get("course_id")
-        event_type = data["event_type"]
-        if course_id and event_type in ("outbound_click", "detail_view"):
-            course = Course.objects.filter(pk=course_id).first()
-            if course is not None:
-                if event_type == "outbound_click":
-                    course.click_count += 1
-                    course.save(update_fields=["click_count"])
-                else:
-                    course.view_count += 1
-                    course.save(update_fields=["view_count"])
+        column = {"outbound_click": "click_count", "detail_view": "view_count"}.get(
+            data["event_type"]
+        )
+        _bump(data.get("course_id"), column)
 
         return Response(status=204)

@@ -31,13 +31,13 @@ import pytest
 
 from common.enums import (
     BudgetBand,
+    CertificateImportance,
     CourseStatus,
     DeliveryMode,
     DeliveryPreference,
     DifficultyLevel,
     GoalType,
     InterestArea,
-    OutcomeType,
     WeeklyTimeBand,
 )
 from engine.recommender.dedupe import course_family_key, deduplicate
@@ -234,7 +234,7 @@ class TestUnknownIsNotBad:
 
     def test_unknown_price_is_not_free(self) -> None:
         """A NULL price must never be treated as zero cost."""
-        profile = UserProfile(budget=BudgetBand.UNDER_5M)
+        profile = UserProfile(budget=BudgetBand.UNDER_3M)
         score, reason = score_budget_fit(make_course(price_toman=None), profile)
         assert score == NEUTRAL
         assert reason is None
@@ -251,7 +251,7 @@ class TestUnknownIsNotBad:
 
     def test_unpriced_course_survives_budget_filter(self) -> None:
         """An unknown price must not be read as "too expensive"."""
-        profile = UserProfile(budget=BudgetBand.UNDER_5M)
+        profile = UserProfile(budget=BudgetBand.UNDER_3M)
         verdict = passes_hard_filters(make_course(price_toman=None), profile)
         assert verdict.passed
 
@@ -273,7 +273,7 @@ class TestHardFilters:
     def test_over_budget_is_excluded_then_relaxable(self) -> None:
         """The fallback pass exists so an empty page is never shown."""
         course = make_course(price_toman=Decimal(9_000_000))
-        profile = UserProfile(budget=BudgetBand.UNDER_5M)
+        profile = UserProfile(budget=BudgetBand.UNDER_3M)
 
         assert not passes_hard_filters(course, profile).passed
         assert passes_hard_filters(course, profile, enforce_budget=False).passed
@@ -331,7 +331,7 @@ class TestBudgetScoring:
         course = make_course(
             price_toman=Decimal(9_000_000), sale_price_toman=Decimal(4_000_000)
         )
-        profile = UserProfile(budget=BudgetBand.UNDER_5M)
+        profile = UserProfile(budget=BudgetBand.FROM_3M_TO_6M)
         assert passes_hard_filters(course, profile).passed
         score, reason = score_budget_fit(course, profile)
         assert score > 0.5
@@ -395,7 +395,7 @@ class TestProfileBuilding:
                 "budget": ["from_10m_to_20m"],
                 "weekly_time": ["from_5h_to_10h"],
                 "delivery_preference": ["in_person"],
-                "final_outcomes": ["employment", "upskilling"],
+                "certificate_importance": ["essential"],
             }
         )
         profile = build_profile(answers)
@@ -403,7 +403,7 @@ class TestProfileBuilding:
         assert profile.current_level is DifficultyLevel.BEGINNER
         assert InterestArea.PROGRAMMING in profile.interests
         assert profile.budget_ceiling_toman == 20_000_000
-        assert OutcomeType.EMPLOYMENT in profile.outcomes
+        assert profile.certificate_importance is CertificateImportance.ESSENTIAL
         assert profile.is_career_oriented
         assert profile.completeness == pytest.approx(1.0)
 
@@ -425,8 +425,8 @@ class TestProfileBuilding:
             goal=GoalType.IMMIGRATION,
             current_level=DifficultyLevel.INTERMEDIATE,
             interests=(InterestArea.FOREIGN_LANGUAGES,),
-            budget=BudgetBand.UNDER_5M,
-            outcomes=(OutcomeType.IMMIGRATION,),
+            budget=BudgetBand.UNDER_3M,
+            certificate_importance=CertificateImportance.ESSENTIAL,
         )
         restored = UserProfile.from_snapshot(original.to_snapshot())
         assert restored == original

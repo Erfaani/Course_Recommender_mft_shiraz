@@ -17,6 +17,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from common.enums import QuestionType
 from common.session import resolve_session
 from questionnaire.models import Question, QuestionnaireAnswer
 from questionnaire.serializers import (
@@ -24,6 +25,22 @@ from questionnaire.serializers import (
     QuestionnaireSerializer,
     SessionStateSerializer,
 )
+
+
+def latest_answers(session_id) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """The newest revision of every answer, as ``(selected values, free text)``."""
+    rows = (
+        QuestionnaireAnswer.objects.filter(session_id=session_id)
+        .order_by("question_key", "-revision")
+        .distinct("question_key")
+    )
+    selected: dict[str, list[str]] = {}
+    free_text: dict[str, str] = {}
+    for row in rows:
+        selected[row.question_key] = list(row.selected_values or [])
+        if row.free_text:
+            free_text[row.question_key] = row.free_text
+    return selected, free_text
 
 
 class QuestionnaireView(APIView):
@@ -70,21 +87,17 @@ class SessionStartView(APIView):
     """
 
     permission_classes = [AllowAny]
+    throttle_scope = "write"
 
     def post(self, request):
         session = resolve_session(request)
 
-        existing = QuestionnaireAnswer.objects.filter(session=session).order_by(
-            "question_key", "-revision"
-        )
-        answers: dict[str, list[str]] = {}
-        for row in existing:
-            answers.setdefault(row.question_key, list(row.selected_values or []))
-
+        answers, free_text = latest_answers(session.id)
         data = SessionStateSerializer(
             {
                 "session_id": session.id,
                 "answers": answers,
+                "free_text": free_text,
                 "furthest_step": session.furthest_step,
             }
         ).data
@@ -99,6 +112,7 @@ class AnswersView(APIView):
     """
 
     permission_classes = [AllowAny]
+    throttle_scope = "write"
 
     @transaction.atomic
     def post(self, request):
@@ -108,37 +122,64 @@ class AnswersView(APIView):
         payload.is_valid(raise_exception=True)
         answers_in = payload.validated_data["answers"]
 
-        valid_keys = set(Question.objects.filter(is_active=True).values_list("key", flat=True))
+        questions = {
+            q.key: q
+            for q in Question.objects.filter(is_active=True).prefetch_related("options")
+        }
+        revisions = dict(
+            QuestionnaireAnswer.objects.filter(session=session)
+            .values_list("question_key")
+            .annotate(Max("revision"))
+        )
 
+        rows: dict[str, QuestionnaireAnswer] = {}
         for answer in answers_in:
-            if answer["question_key"] not in valid_keys:
-                raise ValidationError(f"پرسش نامعتبر: {answer['question_key']}")
-
-            latest_revision = (
-                QuestionnaireAnswer.objects.filter(
-                    session=session, question_key=answer["question_key"]
-                ).aggregate(Max("revision"))["revision__max"]
-                or 0
-            )
-            QuestionnaireAnswer.objects.create(
+            key = answer["question_key"]
+            question = questions.get(key)
+            if question is None:
+                raise ValidationError(f"پرسش نامعتبر: {key}")
+            selected = list(dict.fromkeys(answer.get("selected_values", [])))
+            self._check_selection(question, selected)
+            rows[key] = QuestionnaireAnswer(
                 session=session,
-                question_key=answer["question_key"],
-                selected_values=answer.get("selected_values", []),
-                free_text=answer.get("free_text"),
-                revision=latest_revision + 1,
+                question_key=key,
+                question=question,
+                selected_values=selected,
+                # Only a free-text question may store prose.
+                free_text=(
+                    answer.get("free_text") if question.type == QuestionType.FREE_TEXT else None
+                ),
+                revision=revisions.get(key, 0) + 1,
                 time_spent_ms=answer.get("time_spent_ms"),
             )
+        QuestionnaireAnswer.objects.bulk_create(rows.values())
 
         session.furthest_step = max(session.furthest_step, len(answers_in))
         session.last_activity_at = datetime.now(timezone.utc)
         session.save(update_fields=["furthest_step", "last_activity_at"])
 
-        answers_out = {a["question_key"]: a.get("selected_values", []) for a in answers_in}
         data = SessionStateSerializer(
             {
                 "session_id": session.id,
-                "answers": answers_out,
+                "answers": {key: row.selected_values for key, row in rows.items()},
+                "free_text": {key: row.free_text for key, row in rows.items() if row.free_text},
                 "furthest_step": session.furthest_step,
             }
         ).data
         return Response(data)
+
+    @staticmethod
+    def _check_selection(question: Question, selected: list[str]) -> None:
+        """Reject values the question never offered.
+
+        Anything stored here reaches the analytics and the profile, so a typo or
+        a crafted request must stop at the door.
+        """
+        allowed = {o.value for o in question.options.all() if o.is_active}
+        unknown = [value for value in selected if value not in allowed]
+        if unknown:
+            raise ValidationError(f"گزینه نامعتبر برای پرسش {question.key}")
+        if question.max_selections is not None and len(selected) > question.max_selections:
+            raise ValidationError(
+                f"برای پرسش {question.key} حداکثر {question.max_selections} گزینه مجاز است."
+            )

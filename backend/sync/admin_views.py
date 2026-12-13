@@ -28,6 +28,7 @@ from rest_framework.views import APIView
 from accounts.authentication import IsAdmin, IsEditor
 from common.enums import SyncRunStatus, SyncTrigger
 from common.pagination import PageNumberPagination
+from common.params import int_param
 from recommendations.services import RecommendationService
 from sync.analytics import AnalyticsService
 from sync.models import SyncItemLog, SyncRun, SystemSetting
@@ -178,8 +179,7 @@ class AIInsightsView(APIView):
     permission_classes = [IsEditor]
 
     def get(self, request):
-        days = int(request.query_params.get("days", 30))
-        days = max(1, min(days, 365))
+        days = int_param(request, "days", default=30, low=1, high=365)
         return Response(AnalyticsService().insights(days=days))
 
 

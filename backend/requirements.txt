@@ -40,8 +40,8 @@ hazm==0.12.*
 numpy==2.*
 
 # --- vector store ------------------------------------------------------------
-chromadb==0.5.*                  # Default backend.
-faiss-cpu==1.9.*                 # Alternative backend, selected via VECTOR_BACKEND.
+faiss-cpu==1.9.*                 # Default backend: one library, one file, exact search.
+                                  # ChromaDB is optional: requirements-chroma.txt.
 
 # --- scheduling & caching ----------------------------------------------------
 apscheduler==3.11.*              # Cron-style scheduled synchronisation (management command, not asyncio).
@@ -53,8 +53,4 @@ jdatetime==5.*                   # Jalali to Gregorian conversion for schedules.
 # --- observability -----------------------------------------------------------
 structlog==26.*
 
-# --- testing -------------------------------------------------------------
-# Pure-logic regression suite (engine/recommender, engine/nlp, sync/extractors)
-# has zero database dependency, matching the old FastAPI suite's property.
-pytest==8.*
-pytest-django==4.*
+# Test tools live in requirements-dev.txt, so they stay out of the image.

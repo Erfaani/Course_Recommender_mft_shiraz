@@ -72,6 +72,16 @@ export interface CourseCard {
   course_format: string;
   provides_certificate: boolean | null;
   primary_category: Category | null;
+  instructor_name: string | null;
+  first_seen_at: string | null;
+  /** Whole-percent discount, or `null` when there isn't a genuine one. */
+  discount_percent: number | null;
+  /** Nearest upcoming, registration-open schedule, or `null` when none exists. */
+  next_schedule: {
+    start_date: string;
+    start_date_jalali: string | null;
+    days_until: number;
+  } | null;
 }
 
 export interface CourseDetail extends CourseCard {
@@ -80,7 +90,6 @@ export interface CourseDetail extends CourseCard {
   prerequisites: string[];
   target_audience: string[];
   has_prerequisites: boolean | null;
-  instructor_name: string | null;
   certificate_name: string | null;
   min_age: number | null;
   max_age: number | null;
@@ -117,23 +126,83 @@ export interface RecommendationItem {
   other_cohorts: CourseCard[];
 }
 
+/** Something a step builds on, and where the student gets it. */
+export interface StepRequirement {
+  name_fa: string;
+  /** In an earlier step, already known, assumed from the level, or not offered. */
+  status: 'in_path' | 'known' | 'assumed' | 'missing';
+  step_number: number | null;
+  /** True when the course page itself lists it. */
+  published: boolean;
+}
+
 export interface LearningPathStep {
   step_number: number;
+  phase_number: number;
   title_fa: string;
+  /** The skill this step teaches, e.g. «پایتون». */
+  skill_fa: string | null;
   rationale_fa: string | null;
   estimated_hours: number | null;
   is_optional: boolean;
+  over_budget: boolean;
+  /** Title of another roadmap on this page that has the same course. */
+  shared_with_fa: string | null;
+  requirements: StepRequirement[];
+  /** Other active courses that teach the same skill. */
+  alternatives: CourseCard[];
   course: CourseCard | null;
+}
+
+export interface LearningPathPhase {
+  number: number;
+  title_fa: string;
+  objective_fa: string;
+  /** Quoted from the course pages; empty when they publish none. */
+  outcomes_fa: string[];
+  pacing_fa: string | null;
+}
+
+/** Something the student needs that no active course covers. */
+export interface LearningPathGap {
+  name_fa: string;
+  reason_fa: string;
+  kind: 'prerequisite' | 'target';
 }
 
 export interface LearningPath {
   title_fa: string;
   summary_fa: string | null;
+  interest?: string | null;
+  start_level_fa?: string | null;
+  target_fa?: string | null;
+  progression_fa?: string | null;
+  weekly_plan_fa?: string | null;
+  notes_fa?: string[];
+  disclaimer_fa?: string | null;
   total_hours: number | null;
   total_cost_toman: number | null;
   /** `null` when too few steps have a published duration to project honestly. */
   estimated_weeks: number | null;
+  phases?: LearningPathPhase[];
   steps: LearningPathStep[];
+  gaps?: LearningPathGap[];
+  assumed_skills?: Array<{ name_fa: string; basis: 'stated' | 'level'; course: CourseCard | null }>;
+  /** Courses to take after this path. */
+  next_courses?: CourseCard[];
+  /** Package courses that cover several steps at once. */
+  bundles?: CourseCard[];
+}
+
+/** One thing read from the visitor's own text, shown so they can correct it. */
+export interface InterpretationEntry {
+  field: string;
+  label_fa: string;
+  value_fa: string;
+  /** False when a questionnaire answer took precedence. */
+  applied: boolean;
+  evidence: string | null;
+  note_fa: string | null;
 }
 
 export interface RecommendationResult {
@@ -141,6 +210,8 @@ export interface RecommendationResult {
   items: RecommendationItem[];
   /** One roadmap per selected interest — never one path mixing subjects. */
   learning_paths: LearningPath[];
+  /** What was read from the free-text answer; absent in older cached results. */
+  interpretation?: InterpretationEntry[];
   profile_completeness: number;
   used_fallback: boolean;
   filtered_out_count: number;
@@ -151,6 +222,8 @@ export interface RecommendationResult {
 export interface SessionState {
   session_id: string;
   answers: Record<string, string[]>;
+  /** Free-text answers by question key; absent on older servers. */
+  free_text?: Record<string, string>;
   furthest_step: number;
 }
 
@@ -301,6 +374,8 @@ function extractMessage(payload: unknown, status: number): string {
 
 // ------------------------------------------------------------------- api
 
+let startSessionInFlight: Promise<SessionState> | null = null;
+
 export const api = {
   /** Fetch the questionnaire definition (database-driven, so never hardcode it). */
   getQuestionnaire: () => request<Questionnaire>('/v1/questionnaire'),
@@ -310,11 +385,26 @@ export const api = {
    *
    * Persists the returned id so a reload resumes rather than restarting, and
    * returns any answers already recorded.
+   *
+   * Concurrent calls share one in-flight request: React StrictMode's dev-mode
+   * double-invoked effects would otherwise fire this twice, and whichever
+   * response landed last would overwrite `localStorage` with a session id the
+   * caller that lost the race never saw — a later request would then send
+   * that stale id as `X-Session-Id` while its in-memory state sends the other
+   * one as `session_id`, which the backend rejects as a mismatch.
    */
-  async startSession(): Promise<SessionState> {
-    const state = await request<SessionState>('/v1/sessions', { method: 'POST' });
-    setSessionId(state.session_id);
-    return state;
+  startSession(): Promise<SessionState> {
+    if (!startSessionInFlight) {
+      startSessionInFlight = request<SessionState>('/v1/sessions', { method: 'POST' })
+        .then((state) => {
+          setSessionId(state.session_id);
+          return state;
+        })
+        .finally(() => {
+          startSessionInFlight = null;
+        });
+    }
+    return startSessionInFlight;
   },
 
   submitAnswers: (

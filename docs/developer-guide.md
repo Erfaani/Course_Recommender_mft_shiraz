@@ -21,7 +21,7 @@
 cd backend
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # requirements.txt plus pytest
 
 # Postgres for development
 docker run -d --name mft-pg -p 5432:5432 \
@@ -52,7 +52,7 @@ stay same-origin and no CORS configuration is needed.
 
 ### Without downloading a model
 
-The first embedding call downloads ~120 MB. To skip it entirely — useful in CI or
+The first embedding call downloads ~460 MB. To skip it entirely — useful in CI or
 on a slow connection:
 
 ```dotenv

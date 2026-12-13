@@ -61,6 +61,7 @@ def _issue_tokens(user: User, request) -> dict:
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "auth"
 
     @transaction.atomic
     def post(self, request):
@@ -92,6 +93,7 @@ class RegisterView(APIView):
 
 class LoginView(APIView):
     permission_classes = [AllowAny]
+    throttle_scope = "auth"
 
     @transaction.atomic
     def post(self, request):

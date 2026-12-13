@@ -86,7 +86,9 @@ actually pays when present; fall back to `price_toman`.
 | 404 | Not found |
 | 409 | Conflict (e.g. a sync is already running) |
 | 400 | Validation failure (DRF's convention — the previous FastAPI build used `422`; the response shape, `{"detail": "...", "errors": {...}}`, is unchanged either way) |
-| 429 | Rate limited (enforced by nginx) |
+| 422 | `POST /v1/recommendations` only: the answers and text say nothing about what the visitor wants (no subject, goal or level, and text under four words). `detail` is a Persian prompt to add more |
+| 413 | Request body over 1 MB (nginx) |
+| 429 | Rate limited, by nginx per address and by Django per endpoint. Body: `{"detail": "..."}` in Persian |
 
 ---
 
@@ -166,7 +168,22 @@ mutating the old row, which keeps answer-change analytics honest.
 }
 ```
 
-`400` if `question_key` does not match an active question.
+Free text goes in `free_text`, only for questions of type `free_text` (today
+`about_you`, optional):
+
+```json
+{ "question_key": "about_you", "selected_values": [],
+  "free_text": "پایتون بلدم و می‌خواهم هوش مصنوعی یاد بگیرم. هفته‌ای ۴ ساعت وقت دارم." }
+```
+
+`free_text` is at most 1000 characters. Markup, control characters, e-mail
+addresses and long digit runs (phone, card and national-id numbers) are removed
+before it is stored.
+
+`400` if `question_key` does not match an active question, if a selected value is
+not one of that question's active options, or if more values are sent than the
+question allows. `POST /v1/sessions` and resumed sessions return the stored text
+in a separate `free_text` object (`{"about_you": "..."}`), next to `answers`.
 
 ### `POST /v1/recommendations`
 
@@ -200,18 +217,42 @@ Response:
       "other_cohorts": [ { "id": 143, "title_fa": "حسابداری جامع ویژه بازار کار – گروه 72" } ]
     }
   ],
-  "learning_path": {
-    "title_fa": "مسیر یادگیری حسابداری",
-    "summary_fa": "این مسیر در ۳ مرحله طراحی شده است و از سطح پایه آغاز می‌شود.",
-    "total_hours": null,
-    "total_cost_toman": null,
-    "estimated_weeks": null,
-    "steps": [
-      { "step_number": 1, "title_fa": "حسابداری مقدماتی",
-        "rationale_fa": "این دوره پیش‌نیازی ندارد و نقطه شروع مناسبی برای شماست.",
-        "estimated_hours": null, "is_optional": false, "course": { } }
-    ]
-  },
+  "learning_paths": [
+    {
+      "title_fa": "مسیر یادگیری برنامه‌نویسی",
+      "summary_fa": "...",
+      "interest": "programming",
+      "start_level_fa": "...",
+      "target_fa": "...",
+      "progression_fa": "...",
+      "weekly_plan_fa": "...",
+      "notes_fa": ["..."],
+      "disclaimer_fa": "...",
+      "total_hours": null,
+      "total_cost_toman": 9000000,
+      "estimated_weeks": null,
+      "phases": [
+        { "number": 1, "title_fa": "...", "objective_fa": "...",
+          "outcomes_fa": ["..."], "pacing_fa": "..." }
+      ],
+      "steps": [
+        { "step_number": 1, "phase_number": 1, "title_fa": "...", "skill_fa": "پایتون",
+          "rationale_fa": "...", "estimated_hours": null, "is_optional": false,
+          "over_budget": false, "shared_with_fa": null,
+          "requirements": [ { "name_fa": "...", "status": "in_path", "step_number": null, "published": true } ],
+          "alternatives": [ { } ],
+          "course": { } }
+      ],
+      "gaps": [ { "name_fa": "...", "reason_fa": "...", "kind": "prerequisite" } ],
+      "assumed_skills": [ { "name_fa": "HTML و CSS", "basis": "stated", "course": null } ],
+      "next_courses": [ { } ],
+      "bundles": [ { } ]
+    }
+  ],
+  "interpretation": [
+    { "field": "weekly_time", "label_fa": "...", "value_fa": "...", "applied": true,
+      "evidence": "هفته‌ای ۴ ساعت وقت دارم", "note_fa": null }
+  ],
   "profile_completeness": 1.0,
   "used_fallback": false,
   "filtered_out_count": 231,
@@ -229,6 +270,12 @@ Fields worth understanding:
 | `profile_completeness` | 0–1. Below ~0.7, tell the user that completing the questionnaire improves accuracy. |
 | `other_cohorts` | Other intakes of the same course, collapsed by de-duplication. |
 | `estimated_weeks: null` | Too few steps have a published duration to project honestly. Omit it; do not compute your own. |
+| `match_percent` | A relative score within this result list, not a probability of success. Show it as a score. |
+| `learning_paths` | Up to four roadmaps, one per interest. Every `course` is an active catalogue course; nothing is invented. |
+| `steps[].requirements[].status` | `in_path` (an earlier step teaches it), `known` (the visitor said so), `assumed` (implied by their level), `missing` (no course teaches it; also listed in `gaps`). |
+| `gaps` | Something the roadmap needs that no active course covers. Shown to the visitor rather than filled with a guess. |
+| `phases[].outcomes_fa` | Quoted from the course pages of that phase. Empty when the pages publish none. |
+| `interpretation` | What was read from the free text, whether it was applied, and the visitor's own words as evidence. A ticked answer wins over a conflicting figure in the text unless the text says it corrects the answer. |
 | `signals` | Per-signal breakdown, for transparency and debugging. |
 
 `reasons[].code` is stable and machine-readable; `text_fa` is rendered
@@ -285,6 +332,18 @@ a real duration and objectives presents far better on a card.
 
 Full detail: `learning_objectives`, `prerequisites`, `target_audience`,
 `categories`, `skills`, `schedules`, `gallery`.
+
+### `GET /v1/tracks`
+
+Learning tracks the current catalogue can actually serve, for the homepage. A
+track is listed only when active courses cover at least two of its steps and at
+least two thirds of them. Cached for ten minutes.
+
+```json
+[ { "id": "accounting", "interest": "accounting", "title_fa": "...",
+    "steps": [ { "skill_fa": "...", "aim_fa": "...", "course_count": 3 } ],
+    "covered_steps": 5, "course_count": 11 } ]
+```
 
 ### `GET /v1/categories`
 
@@ -486,9 +545,11 @@ Unversioned, outside `/api/v1`, and never rate-limited.
 { "status": "ok", "version": "1.0.0", "environment": "production",
   "database": true, "vector_store": true,
   "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-  "llm_provider": "local", "courses_indexed": 132 }
+  "llm_provider": "local", "courses_active": 132, "courses_indexed": 132 }
 ```
 
 Dependencies are reported separately. `status` is `degraded` when the database is
 unreachable; a cold vector index still returns `ok` because the API remains useful
 for browsing. The container health check fails only on database unreachability.
+`courses_indexed` well below `courses_active` means the vector index needs
+`manage.py reindex`.

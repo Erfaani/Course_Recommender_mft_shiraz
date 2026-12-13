@@ -1,0 +1,6 @@
+# Files that run inside Linux containers: a CRLF checkout on Windows breaks
+# them ("bad interpreter", nginx parse errors).
+*.sh        text eol=lf
+*.conf      text eol=lf
+*.template  text eol=lf
+Dockerfile  text eol=lf

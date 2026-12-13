@@ -12,7 +12,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 import structlog
-from django.db.models import Q
 
 from catalog.models import Course
 from common.enums import CourseStatus
@@ -68,21 +67,35 @@ def index_courses(*, force: bool = False, batch_size: int = 32) -> int:
     store = get_vector_store()
 
     courses = list(
-        Course.objects.filter(status=CourseStatus.ACTIVE, deleted_at__isnull=True).prefetch_related(
-            "categories", "skills"
-        )
+        Course.objects.filter(
+            status=CourseStatus.ACTIVE, admin_hidden=False, deleted_at__isnull=True
+        ).prefetch_related("categories", "skills")
     )
+    # The index file is the authority on what is indexed, not the hash column:
+    # after a database restore on a new server every hash says "done" while the
+    # index is empty.
+    indexed = store.ids()
+
+    # First, and even when nothing needs embedding: a course that was archived
+    # or hidden must not surface through semantic retrieval.
+    stale = indexed - {course.id for course in courses}
+    if stale:
+        store.delete(sorted(stale))
 
     pending: list[tuple[Course, CourseEmbeddingInput, str]] = []
     for course in courses:
         payload = build_embedding_input(course)
         digest = payload.content_hash()
-        model_changed = course.embedding_model != backend.model_name
-        if force or model_changed or course.embedding_hash != digest:
+        if (
+            force
+            or course.id not in indexed
+            or course.embedding_model != backend.model_name
+            or course.embedding_hash != digest
+        ):
             pending.append((course, payload, digest))
 
     if not pending:
-        logger.info("indexing.up_to_date", total=len(courses))
+        logger.info("indexing.up_to_date", total=len(courses), removed=len(stale))
         return 0
 
     embedded = 0
@@ -90,40 +103,30 @@ def index_courses(*, force: bool = False, batch_size: int = 32) -> int:
 
     for start in range(0, len(pending), batch_size):
         chunk = pending[start : start + batch_size]
-        texts = [payload.to_text() for _, payload, _ in chunk]
-        vectors = backend.encode(texts, is_query=False)
+        vectors = backend.encode([payload.to_text() for _, payload, _ in chunk], is_query=False)
+        if force and start == 0:
+            # A model change can alter the vector size, which the existing index
+            # could not hold. Emptied only once the new model has worked.
+            store.reset()
 
         store.upsert(
             [course.id for course, _, _ in chunk],
             vectors,
             [_metadata_for(course) for course, _, _ in chunk],
         )
-        updated = []
-        for (course, _, digest), _vector in zip(chunk, vectors, strict=True):
+        for course, _, digest in chunk:
             course.embedding_hash = digest
             course.embedding_model = backend.model_name
             course.embedded_at = now
-            updated.append(course)
-        Course.objects.bulk_update(updated, ["embedding_hash", "embedding_model", "embedded_at"])
+        Course.objects.bulk_update(
+            [course for course, _, _ in chunk],
+            ["embedding_hash", "embedding_model", "embedded_at"],
+        )
         embedded += len(chunk)
         logger.info("indexing.batch", embedded=embedded, total=len(pending))
 
-    # Drop vectors for courses that are no longer recommendable, so a hidden
-    # or archived course cannot surface through semantic retrieval.
-    stale_ids = _stale_course_ids()
-    if stale_ids:
-        store.delete(stale_ids)
-
-    logger.info("indexing.completed", embedded=embedded, removed=len(stale_ids))
+    logger.info("indexing.completed", embedded=embedded, removed=len(stale))
     return embedded
-
-
-def _stale_course_ids() -> list[int]:
-    return list(
-        Course.objects.filter(
-            Q(deleted_at__isnull=False) | Q(admin_hidden=True) | ~Q(status=CourseStatus.ACTIVE)
-        ).values_list("id", flat=True)
-    )
 
 
 def reindex_all() -> int:

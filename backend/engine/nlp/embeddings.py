@@ -131,6 +131,11 @@ class SentenceTransformerBackend:
 
             from sentence_transformers import SentenceTransformer
 
+            if self._settings.EMBEDDING_THREADS > 0:
+                import torch
+
+                torch.set_num_threads(self._settings.EMBEDDING_THREADS)
+
             logger.info("embeddings.loading", model=self.model_name)
             model = SentenceTransformer(
                 self.model_name,

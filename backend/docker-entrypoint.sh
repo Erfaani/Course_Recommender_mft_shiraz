@@ -41,14 +41,17 @@ do
 done
 log "postgres ready"
 
-log "applying migrations"
-python manage.py migrate --noinput
+# Only the `api` service migrates (RUN_MIGRATIONS=1). The scheduler starts
+# after the API is healthy, so the schema is already current, and two
+# processes never race on the same migration.
+if [ "${RUN_MIGRATIONS:-0}" = "1" ]; then
+    log "applying migrations"
+    python manage.py migrate --noinput
 
-# Idempotent: seeds the questionnaire and the bootstrap administrator. Safe on
-# every start (both the `api` and `scheduler` services share this entrypoint),
-# which keeps a redeploy from needing manual follow-up steps.
-log "seeding baseline data"
-python manage.py seed_data
+    # Idempotent: the questionnaire and the bootstrap administrator.
+    log "seeding baseline data"
+    python manage.py seed_data
+fi
 
 log "starting: $*"
 exec "$@"

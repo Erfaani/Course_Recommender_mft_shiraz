@@ -22,6 +22,8 @@ const DIFFICULTY_FILTERS = [
 const SORT_OPTIONS = [
   { value: 'newest', label: 'جدیدترین' },
   { value: 'popular', label: 'محبوب‌ترین' },
+  { value: 'discount', label: 'بیشترین تخفیف' },
+  { value: 'starting_soon', label: 'نزدیک به شروع' },
   { value: 'price_asc', label: 'ارزان‌ترین' },
   { value: 'price_desc', label: 'گران‌ترین' },
 ] as const;
@@ -49,7 +51,7 @@ export function CourseBrowser() {
   const [category, setCategory] = useState(searchParams.get('category') ?? '');
   const [difficulty, setDifficulty] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
-  const [sort, setSort] = useState<string>('newest');
+  const [sort, setSort] = useState<string>(searchParams.get('sort') ?? 'newest');
   const [page, setPage] = useState(1);
   const [showFilters, setShowFilters] = useState(false);
 

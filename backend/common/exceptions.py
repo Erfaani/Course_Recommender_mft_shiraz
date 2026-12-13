@@ -34,6 +34,10 @@ def exception_handler(exc, context):
                 "detail": "اطلاعات ارسال‌شده معتبر نیست. لطفاً پاسخ‌ها را بررسی کنید.",
                 "errors": response.data,
             }
+        elif isinstance(exc, drf_exceptions.Throttled):
+            response.data = {
+                "detail": "تعداد درخواست‌ها زیاد بود. لطفاً کمی صبر کنید و دوباره تلاش کنید."
+            }
         elif "detail" not in response.data:
             response.data = {"detail": str(response.data)}
         return response

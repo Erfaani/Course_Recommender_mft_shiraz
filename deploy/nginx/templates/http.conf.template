@@ -1,0 +1,14 @@
+# Plain HTTP. Used for the first start, before a certificate exists, and for
+# the Let's Encrypt challenge. Switch to https.conf.template once certbot has
+# issued the certificate (see DEPLOYMENT_FA.md).
+server {
+    listen 80 default_server;
+    server_name ${DOMAIN};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    include /etc/nginx/snippets/security-headers.conf;
+    include /etc/nginx/snippets/app-locations.conf;
+}

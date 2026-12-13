@@ -3,7 +3,7 @@
     Start the local test PostgreSQL.
 
 .DESCRIPTION
-    Runs an isolated PostgreSQL cluster on port 55432 using the PostgreSQL
+    Runs an isolated PostgreSQL cluster on port 15432 using the PostgreSQL
     binaries already installed on this machine.
 
     It does NOT touch any existing cluster and does NOT need your postgres
@@ -26,7 +26,10 @@ param([switch]$Recreate)
 
 $ErrorActionPreference = 'Stop'
 
-$port     = 55432
+# Below 49152 on purpose. Windows hands out the dynamic range (49152-65535) to
+# Hyper-V/Docker in blocks that change on every boot, and a reserved port fails to
+# bind with "Permission denied" — which is exactly what happened to 55432.
+$port     = 15432
 $user     = 'mft'
 $password = 'mft_local_test'
 $database = 'mft_recommender'
@@ -128,7 +131,7 @@ Write-Host "Starting on port $port..." -ForegroundColor Cyan
 # Started without -w: pg_ctl's wait can hang on Windows even after the server is
 # accepting connections, so readiness is polled with pg_isready below instead.
 Start-Process -FilePath (Join-Path $bin 'pg_ctl.exe') `
-    -ArgumentList @('-D', "`"$dataDir`"", '-l', "`"$logFile`"", 'start') `
+    -ArgumentList @('-D', "`"$dataDir`"", '-l', "`"$logFile`"", '-o', "`"-p $port`"", 'start') `
     -NoNewWindow
 
 $ready = $false

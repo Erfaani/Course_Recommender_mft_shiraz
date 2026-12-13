@@ -9,9 +9,14 @@ All learner-facing strings are Persian because they are **content**,
 authored by institute staff. Every key, value and enum stays English, so the
 database, the API and the engine remain language-neutral.
 
-The `signals` payload on each option is what connects an answer to the
-recommendation engine, consumed by `engine/recommender/rules.py` and
-`engine/recommender/profile.py`.
+The `signals` payload on each option is documented as feeding the
+recommendation engine, but as of this file nothing in `engine/recommender/`
+actually reads it - the engine works off the raw `value` strings via
+`engine/recommender/profile.py`'s hardcoded question-key constants and enum
+coercion instead. Kept here as-authored metadata (harmless, and may yet be
+wired up), but don't rely on it: a new question is only "connected" once it
+has an enum in `common/enums.py`, a field on `UserProfile`, and a scorer or
+filter in `engine/recommender/rules.py` that reads that field.
 """
 
 from __future__ import annotations
@@ -166,6 +171,10 @@ QUESTIONNAIRE: list[dict[str, Any]] = [
              "signals": {"interests": ["photography"]}},
             {"value": "art", "label_fa": "هنر", "icon": "brush",
              "signals": {"interests": ["art"]}},
+            {"value": "business", "label_fa": "مدیریت و کسب‌وکار", "icon": "briefcase",
+             "signals": {"interests": ["business"]}},
+            {"value": "fashion", "label_fa": "طراحی لباس و دوخت", "icon": "scissors",
+             "signals": {"interests": ["fashion"]}},
         ],
     },
     {
@@ -181,14 +190,20 @@ QUESTIONNAIRE: list[dict[str, Any]] = [
         "weight": 1.2,
         "options": [
             {
-                "value": "under_5m",
-                "label_fa": "کمتر از ۵ میلیون تومان",
+                "value": "under_3m",
+                "label_fa": "کمتر از ۳ میلیون تومان",
                 "icon": "coins",
-                "signals": {"budget_ceiling": 5000000},
+                "signals": {"budget_ceiling": 3000000},
             },
             {
-                "value": "from_5m_to_10m",
-                "label_fa": "۵ تا ۱۰ میلیون تومان",
+                "value": "from_3m_to_6m",
+                "label_fa": "۳ تا ۶ میلیون تومان",
+                "icon": "coins",
+                "signals": {"budget_ceiling": 6000000},
+            },
+            {
+                "value": "from_6m_to_10m",
+                "label_fa": "۶ تا ۱۰ میلیون تومان",
                 "icon": "coins",
                 "signals": {"budget_ceiling": 10000000},
             },
@@ -252,30 +267,50 @@ QUESTIONNAIRE: list[dict[str, Any]] = [
         ],
     },
     {
-        "key": "final_outcomes",
-        "type": QuestionType.MULTI_CHOICE,
-        "text_fa": "هدف نهایی شما چیست؟",
-        "helper_text_fa": "می‌توانید چند گزینه را انتخاب کنید.",
-        "icon": "flag",
+        # Replaces the old "final_outcomes" question ("هدف نهایی شما چیست؟"),
+        # which duplicated question 1 ("goal"/"هدف شما چیست؟") almost word for
+        # word - both offered "مهاجرت" and "راه‌اندازی کسب‌وکار" as options,
+        # and "employment"/"find_job" meant the same thing under different
+        # labels. The one piece of real, distinct signal it fed the engine
+        # (whether a recognised certificate matters) is asked directly here
+        # instead of inferred indirectly through career-goal categories.
+        "key": "certificate_importance",
+        "type": QuestionType.SINGLE_CHOICE,
+        "text_fa": "داشتن گواهی پایان دوره برایتان چقدر مهم است؟",
+        "helper_text_fa": "برخی دوره‌ها گواهی معتبر ارائه می‌دهند؛ این به اولویت‌بندی پیشنهادها کمک می‌کند.",
+        "icon": "award",
         "display_order": 7,
         "is_required": False,
         "min_selections": 1,
-        "max_selections": 4,
+        "max_selections": 1,
         "weight": 1.0,
         "options": [
-            {"value": "employment", "label_fa": "استخدام", "icon": "building",
-             "signals": {"prefer_certificate": True}},
-            {"value": "freelancing", "label_fa": "فریلنسری", "icon": "laptop",
-             "signals": {"prefer_portfolio": True}},
-            {"value": "immigration", "label_fa": "مهاجرت", "icon": "plane",
-             "signals": {"prefer_certificate": True}},
-            {"value": "further_study", "label_fa": "ادامه تحصیل", "icon": "graduation-cap",
-             "signals": {"prefer_certificate": True}},
-            {"value": "start_business", "label_fa": "راه‌اندازی کسب‌وکار", "icon": "store",
-             "signals": {"prefer_portfolio": True}},
-            {"value": "upskilling", "label_fa": "افزایش مهارت", "icon": "trending-up",
+            {"value": "essential", "label_fa": "حتماً باید گواهی داشته باشد", "icon": "patch-check",
+             "signals": {}},
+            {"value": "nice_to_have", "label_fa": "تا حدی مهم است", "icon": "award",
+             "signals": {}},
+            {"value": "not_important", "label_fa": "مهم نیست", "icon": "dash-circle",
              "signals": {}},
         ],
+    },
+    {
+        # Optional by design. The questionnaire works without it, and it works
+        # without the questionnaire when it names a subject. Parsed by
+        # `engine/nlp/freetext.py` with rules, not with a language model.
+        "key": "about_you",
+        "type": QuestionType.FREE_TEXT,
+        "text_fa": "چیز دیگری هست که باید بدانیم؟",
+        "helper_text_fa": (
+            "اختیاری است. مثلاً بنویسید چه چیزی را از قبل بلدید، دنبال چه ابزاری هستید یا "
+            "چه محدودیتی دارید. لطفاً شماره تماس یا اطلاعات هویتی ننویسید."
+        ),
+        "icon": "chat",
+        "display_order": 8,
+        "is_required": False,
+        "min_selections": 0,
+        "max_selections": None,
+        "weight": 1.0,
+        "options": [],
     },
 ]
 
@@ -292,19 +327,30 @@ def seed_questionnaire() -> int:
     """
     written = 0
     for definition in QUESTIONNAIRE:
-        question, _ = Question.objects.get_or_create(key=definition["key"])
-        question.type = definition["type"]
-        question.text_fa = definition["text_fa"]
-        question.helper_text_fa = definition.get("helper_text_fa")
-        question.icon = definition.get("icon")
-        question.display_order = definition["display_order"]
-        question.is_required = definition.get("is_required", True)
-        question.is_active = True
-        question.min_selections = definition.get("min_selections", 1)
-        question.max_selections = definition.get("max_selections")
-        question.weight = definition.get("weight", 1.0)
-        question.visible_when = definition.get("visible_when", {})
-        question.save()
+        # `update_or_create` sets every field as part of one INSERT (or
+        # UPDATE), rather than `get_or_create` + attribute assignment + a
+        # second `save()`: that two-step form inserts a bare row with only
+        # `key` set first, which fails outright for a genuinely new
+        # question - `type` has no usable default against the database's
+        # native `question_type` enum column, so the very first `save()`
+        # trips a `NOT NULL`/invalid-enum-value error before this function
+        # ever gets to set the real value.
+        question, _ = Question.objects.update_or_create(
+            key=definition["key"],
+            defaults={
+                "type": definition["type"],
+                "text_fa": definition["text_fa"],
+                "helper_text_fa": definition.get("helper_text_fa"),
+                "icon": definition.get("icon"),
+                "display_order": definition["display_order"],
+                "is_required": definition.get("is_required", True),
+                "is_active": True,
+                "min_selections": definition.get("min_selections", 1),
+                "max_selections": definition.get("max_selections"),
+                "weight": definition.get("weight", 1.0),
+                "visible_when": definition.get("visible_when", {}),
+            },
+        )
 
         existing_options = {o.value: o for o in QuestionOption.objects.filter(question=question)}
 
@@ -329,5 +375,13 @@ def seed_questionnaire() -> int:
                 option.save(update_fields=["is_active"])
 
         written += 1
+
+    # A question removed from this list (e.g. replaced by a new key, as
+    # "final_outcomes" was by "certificate_importance") must stop being
+    # served, the same way a removed *option* is deactivated above -
+    # otherwise the old row just sits at `is_active=True` forever, since
+    # nothing above ever touches a key this run's definitions don't mention.
+    defined_keys = {d["key"] for d in QUESTIONNAIRE}
+    Question.objects.filter(is_active=True).exclude(key__in=defined_keys).update(is_active=False)
 
     return written

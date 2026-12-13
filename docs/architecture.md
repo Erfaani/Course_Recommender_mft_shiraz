@@ -496,7 +496,7 @@ every through-table, is in [`docs/diagrams/05-database-erd.mmd`](diagrams/05-dat
 
 ### Embeddings
 
-`paraphrase-multilingual-MiniLM-L12-v2` — Apache-2.0, 384 dimensions, ~120 MB,
+`paraphrase-multilingual-MiniLM-L12-v2` — Apache-2.0, 384 dimensions, ~460 MB on disk,
 baked into the Docker image at build time so a container start never blocks on a
 download and `HF_OFFLINE=true` works air-gapped.
 

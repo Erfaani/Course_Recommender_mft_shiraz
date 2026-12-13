@@ -9,6 +9,7 @@ are applied identically everywhere a course is serialised — including from
 
 from __future__ import annotations
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from common.labels import label
@@ -45,6 +46,42 @@ def _featured_image(course) -> str | None:
     return media[0].url if media else None
 
 
+def _discount_percent(course) -> int | None:
+    """Whole-percent discount, or `None` when there isn't a genuine one.
+
+    Mirrors `frontend/src/lib/format.ts`'s `discountPercent`: both prices must
+    be known and the sale price must actually be lower, so a course with no
+    sale price (or one accidentally equal/higher) never displays "0% off".
+    """
+    if course.price_toman is None or course.sale_price_toman is None:
+        return None
+    if course.price_toman <= 0 or course.sale_price_toman >= course.price_toman:
+        return None
+    pct = round((1 - course.sale_price_toman / course.price_toman) * 100)
+    return pct if pct >= 1 else None
+
+
+def _next_schedule(course) -> dict | None:
+    """Nearest upcoming, registration-open schedule, for a "starting soon" card.
+
+    `course.schedules` is prefetched by `_visible_courses()`, so this filters
+    in Python rather than issuing a per-course query.
+    """
+    today = timezone.localdate()
+    upcoming = [
+        s for s in course.schedules.all() if s.start_date and s.start_date >= today
+    ]
+    if not upcoming:
+        return None
+    open_upcoming = [s for s in upcoming if s.is_open_for_registration]
+    chosen = min(open_upcoming or upcoming, key=lambda s: s.start_date)
+    return {
+        "start_date": chosen.start_date.isoformat(),
+        "start_date_jalali": chosen.start_date_jalali,
+        "days_until": (chosen.start_date - today).days,
+    }
+
+
 def _primary_category(course) -> dict | None:
     """Best category to display on a card.
 
@@ -79,9 +116,19 @@ class CourseCardSerializer(serializers.Serializer):
     course_format = serializers.CharField()
     provides_certificate = serializers.BooleanField(allow_null=True)
     primary_category = serializers.SerializerMethodField()
+    instructor_name = serializers.CharField(allow_null=True)
+    first_seen_at = serializers.DateTimeField(allow_null=True)
+    discount_percent = serializers.SerializerMethodField()
+    next_schedule = serializers.SerializerMethodField()
 
     def get_image_url(self, course) -> str | None:
         return _featured_image(course)
+
+    def get_discount_percent(self, course) -> int | None:
+        return _discount_percent(course)
+
+    def get_next_schedule(self, course) -> dict | None:
+        return _next_schedule(course)
 
     def get_price_toman(self, course) -> int | None:
         return int(course.price_toman) if course.price_toman is not None else None
@@ -105,7 +152,6 @@ class CourseDetailSerializer(CourseCardSerializer):
     prerequisites = serializers.ListField(child=serializers.CharField())
     target_audience = serializers.ListField(child=serializers.CharField())
     has_prerequisites = serializers.BooleanField(allow_null=True)
-    instructor_name = serializers.CharField(allow_null=True)
     certificate_name = serializers.CharField(allow_null=True)
     min_age = serializers.IntegerField(allow_null=True)
     max_age = serializers.IntegerField(allow_null=True)

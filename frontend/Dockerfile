@@ -19,9 +19,12 @@ RUN npm run build
 
 FROM node:22-alpine AS runner
 WORKDIR /app
+# HOSTNAME is set explicitly: the standalone server binds to it, and Docker
+# sets it to the container id, which can resolve to a single interface.
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
-    PORT=3000
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
 
 RUN addgroup -g 1001 -S nodejs && adduser -S -u 1001 -G nodejs nextjs
 

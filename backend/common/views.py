@@ -26,7 +26,7 @@ APP_VERSION = "1.0.0"
 @permission_classes([AllowAny])
 def health(request):
     database_ok = False
-    courses_indexed = 0
+    courses_active = 0
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
@@ -34,17 +34,18 @@ def health(request):
         from recommendations.services import count_active_courses
 
         database_ok = True
-        courses_indexed = count_active_courses()
+        courses_active = count_active_courses()
     except OperationalError:
         database_ok = False
 
     vector_ok = False
+    courses_indexed = 0
     embedding_model = None
     try:
         from engine.nlp.embeddings import get_embedding_backend
         from engine.nlp.vector_store import get_vector_store
 
-        get_vector_store().count()
+        courses_indexed = get_vector_store().count()
         vector_ok = True
         embedding_model = get_embedding_backend().model_name
     except Exception:  # noqa: BLE001 - a cold/missing index must not fail the healthcheck
@@ -60,6 +61,9 @@ def health(request):
             "vector_store": vector_ok,
             "embedding_model": embedding_model,
             "llm_provider": settings.LLM_PROVIDER,
+            # Should be equal. Fewer indexed than active means some courses are
+            # invisible to semantic search: run `manage.py reindex`.
+            "courses_active": courses_active,
             "courses_indexed": courses_indexed,
         },
         status=status_code,
