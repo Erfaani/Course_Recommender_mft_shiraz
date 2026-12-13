@@ -84,7 +84,7 @@ export default async function HomePage() {
               >
                 <HeroStat icon="lightning-charge-fill" label="کمتر از ۲ دقیقه" />
                 <HeroStat icon="incognito" label="بدون نیاز به ثبت‌نام" />
-                <HeroStat icon="graph-up-arrow" label="پیشنهاد شخصی‌سازی‌شده" />
+                <HeroStat icon="graph-up-arrow" label="پیشنهاد مخصوص شما" />
               </div>
             </div>
           </div>
