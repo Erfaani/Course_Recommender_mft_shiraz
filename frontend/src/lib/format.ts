@@ -77,6 +77,27 @@ export function discountPercent(
   return percent >= 1 ? percent : null;
 }
 
+/** Whether a course is recent enough to earn a "new" badge on a card. */
+export function isRecentlyAdded(iso: string | null | undefined, withinDays = 21): boolean {
+  if (!iso) return false;
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return false;
+  const ageDays = (Date.now() - then) / 86_400_000;
+  return ageDays >= 0 && ageDays <= withinDays;
+}
+
+/**
+ * «شروع در ۳ روز آینده» for a start date close enough to matter, falling back
+ * to the institute's own Jalali date string once it's too far out to count
+ * down usefully.
+ */
+export function formatStartsIn(daysUntil: number, startDateJalali: string | null): string {
+  if (daysUntil <= 0) return 'شروع دوره: امروز';
+  if (daysUntil === 1) return 'شروع دوره: فردا';
+  if (daysUntil <= 30) return `شروع در ${toPersianDigits(daysUntil)} روز آینده`;
+  return startDateJalali ? `شروع دوره: ${startDateJalali}` : `شروع در ${toPersianDigits(daysUntil)} روز آینده`;
+}
+
 const WEEKDAY_NAMES_FA: Record<number, string> = {
   1: 'دوشنبه',
   2: 'سه‌شنبه',

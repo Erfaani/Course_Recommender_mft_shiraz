@@ -1,8 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { FreeTextStep } from '@/components/wizard/free-text-step';
 import { OptionCard } from '@/components/wizard/option-card';
 import { WizardProgress } from '@/components/wizard/wizard-progress';
 import { Button } from '@/components/ui/button';
@@ -20,13 +22,19 @@ import { toPersianDigits } from '@/lib/format';
  * Answers are submitted step by step rather than all at once, so a user who
  * abandons midway still contributes to the drop-off analytics — and can resume
  * exactly where they left off.
+ *
+ * `mode="text"` shows only the free-text question, for visitors who would
+ * rather describe what they want than tick options. The server decides whether
+ * the text says enough and answers with a Persian 422 when it does not.
  */
-export function Wizard() {
+export function Wizard({ mode = 'full' }: { mode?: 'full' | 'text' }) {
+  const textOnly = mode === 'text';
   const router = useRouter();
 
   const [questionnaire, setQuestionnaire] = useState<Questionnaire | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const [texts, setTexts] = useState<Record<string, string>>({});
   const [stepIndex, setStepIndex] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isSubmitting, setSubmitting] = useState(false);
@@ -53,7 +61,8 @@ export function Wizard() {
         setSessionId(session.session_id);
         // Restore prior answers so a reload resumes rather than restarting.
         setAnswers(session.answers ?? {});
-        if (session.answers && Object.keys(session.answers).length > 0) {
+        setTexts(session.free_text ?? {});
+        if (!textOnly && session.answers && Object.keys(session.answers).length > 0) {
           const resumeAt = Math.min(
             Object.keys(session.answers).length,
             Math.max(0, definition.questions.length - 1),
@@ -74,7 +83,7 @@ export function Wizard() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [textOnly]);
 
   // -------------------------------------------------------- visible questions
 
@@ -87,20 +96,29 @@ export function Wizard() {
    */
   const visibleQuestions = useMemo(() => {
     if (!questionnaire) return [];
-    return questionnaire.questions.filter((question) => isVisible(question, answers));
-  }, [questionnaire, answers]);
+    return questionnaire.questions.filter(
+      (question) =>
+        isVisible(question, answers) && (!textOnly || question.type === 'free_text'),
+    );
+  }, [questionnaire, answers, textOnly]);
 
   const currentQuestion = visibleQuestions[stepIndex] ?? null;
   const totalSteps = visibleQuestions.length;
   const isLastStep = stepIndex >= totalSteps - 1;
 
   const selectedValues = currentQuestion ? (answers[currentQuestion.key] ?? []) : [];
+  const isFreeText = currentQuestion?.type === 'free_text';
+  const currentText = currentQuestion ? (texts[currentQuestion.key] ?? '') : '';
 
   const canAdvance = useMemo(() => {
     if (!currentQuestion) return false;
+    if (currentQuestion.type === 'free_text') {
+      // Optional inside the questionnaire; the whole input on the text-only path.
+      return textOnly ? currentText.trim().length >= 3 : true;
+    }
     if (!currentQuestion.is_required) return true;
     return selectedValues.length >= Math.max(1, currentQuestion.min_selections);
-  }, [currentQuestion, selectedValues]);
+  }, [currentQuestion, selectedValues, currentText, textOnly]);
 
   // ------------------------------------------------------------- interactions
 
@@ -133,6 +151,18 @@ export function Wizard() {
 
   const persistCurrentStep = useCallback(async () => {
     if (!currentQuestion || !sessionId) return;
+    if (currentQuestion.type === 'free_text') {
+      // Always sent, even empty, so clearing the box really clears the answer.
+      await api.submitAnswers(sessionId, [
+        {
+          question_key: currentQuestion.key,
+          selected_values: [],
+          free_text: currentText.trim() || null,
+          time_spent_ms: Date.now() - stepEnteredAt.current,
+        },
+      ]);
+      return;
+    }
     const values = answers[currentQuestion.key] ?? [];
     if (values.length === 0 && !currentQuestion.is_required) return;
 
@@ -143,7 +173,7 @@ export function Wizard() {
         time_spent_ms: Date.now() - stepEnteredAt.current,
       },
     ]);
-  }, [answers, currentQuestion, sessionId]);
+  }, [answers, currentQuestion, currentText, sessionId]);
 
   const goNext = useCallback(async () => {
     if (!canAdvance || isSubmitting || !sessionId) return;
@@ -194,6 +224,8 @@ export function Wizard() {
   // makes the wizard genuinely fast for keyboard users.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Enter inside the text box adds a line; that box handles Ctrl+Enter.
+      if (event.target instanceof HTMLTextAreaElement) return;
       if (event.key === 'Enter' && canAdvance && !isSubmitting) {
         event.preventDefault();
         void goNext();
@@ -233,9 +265,21 @@ export function Wizard() {
 
       <div key={currentQuestion.key} className="wizard-step mt-4">
         <header className="text-center">
-          <h1 className="h3 fw-bold">{currentQuestion.text_fa}</h1>
-          {currentQuestion.helper_text_fa && (
-            <p className="mt-2 text-muted">{currentQuestion.helper_text_fa}</p>
+          <h1 className="h3 fw-bold">
+            {textOnly ? 'دنبال یادگیری چه چیزی هستید؟' : currentQuestion.text_fa}
+          </h1>
+          {textOnly ? (
+            <p className="mt-2 text-muted">
+              بنویسید چه چیزی می‌خواهید یاد بگیرید، چه چیزهایی را از قبل بلدید و چقدر وقت و
+              بودجه دارید. هرچه مشخص‌تر، نتیجه دقیق‌تر.
+            </p>
+          ) : (
+            currentQuestion.helper_text_fa && (
+              <p className="mt-2 text-muted">{currentQuestion.helper_text_fa}</p>
+            )
+          )}
+          {isFreeText && !textOnly && (
+            <span className="badge rounded-pill text-bg-light border mt-1">اختیاری</span>
           )}
           {currentQuestion.type === 'multi_choice' && currentQuestion.max_selections && (
             <p className="mt-2 small text-muted">
@@ -246,6 +290,16 @@ export function Wizard() {
           )}
         </header>
 
+        {isFreeText ? (
+          <FreeTextStep
+            value={currentText}
+            isRequired={textOnly}
+            onChange={(next) =>
+              setTexts((previous) => ({ ...previous, [currentQuestion.key]: next }))
+            }
+            onSubmit={() => void goNext()}
+          />
+        ) : (
         <div
           role={currentQuestion.type === 'multi_choice' ? 'group' : 'radiogroup'}
           aria-label={currentQuestion.text_fa}
@@ -266,6 +320,7 @@ export function Wizard() {
             </div>
           ))}
         </div>
+        )}
       </div>
 
       {loadError && (
@@ -292,7 +347,27 @@ export function Wizard() {
         </Button>
       </nav>
 
-      {!canAdvance && currentQuestion.is_required && (
+      {stepIndex === 0 && (
+        <p className="mt-4 text-center small text-muted">
+          {textOnly ? (
+            <>
+              ترجیح می‌دهید گزینه انتخاب کنید؟{' '}
+              <Link href="/wizard">پاسخ به پرسش‌ها</Link>
+            </>
+          ) : (
+            <>
+              ترجیح می‌دهید خودتان بنویسید؟{' '}
+              <Link href="/wizard?mode=text">توضیح به زبان خودتان</Link>
+            </>
+          )}
+        </p>
+      )}
+
+      {textOnly && !canAdvance && (
+        <p className="mt-3 text-center small text-muted">برای ادامه چند کلمه بنویسید.</p>
+      )}
+
+      {!canAdvance && !isFreeText && currentQuestion.is_required && (
         <p className="mt-3 text-center small text-muted">
           {currentQuestion.min_selections > 1
             ? `حداقل ${toPersianDigits(currentQuestion.min_selections)} گزینه را انتخاب کنید`

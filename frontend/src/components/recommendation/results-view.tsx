@@ -6,7 +6,13 @@ import { useEffect, useState } from 'react';
 import { LearningPathTimeline } from '@/components/recommendation/learning-path';
 import { RecommendationCard } from '@/components/recommendation/course-card';
 import { NewQuestionnaireLink } from '@/components/wizard/new-questionnaire-link';
-import { api, ApiError, getSessionId, type RecommendationResult } from '@/lib/api';
+import {
+  api,
+  ApiError,
+  getSessionId,
+  type InterpretationEntry,
+  type RecommendationResult,
+} from '@/lib/api';
 import { toPersianDigits } from '@/lib/format';
 
 /**
@@ -120,10 +126,10 @@ export function ResultsView({ runId }: { runId: string }) {
           <i className="bi bi-stars me-1" aria-hidden />
           {toPersianDigits(result.items.length)} دوره پیشنهادی برای شما
         </span>
-        <h1 className="mt-3 fw-bold">🎯 دوره‌های پیشنهادی برای شما</h1>
+        <h1 className="mt-3 fw-bold">دوره‌های پیشنهادی برای شما</h1>
         <p className="mx-auto mt-2 text-muted" style={{ maxWidth: '40rem' }}>
-          هر پیشنهاد با درصد تطابق و دلیل انتخاب همراه است، تا بدانید چرا این دوره
-          برای شما مناسب است.
+          هر پیشنهاد با دلیل انتخاب و امتیاز تناسب همراه است. امتیاز فقط دوره‌های همین
+          فهرست را با هم مقایسه می‌کند و احتمال موفقیت شما نیست.
         </p>
       </header>
 
@@ -137,9 +143,20 @@ export function ResultsView({ runId }: { runId: string }) {
       )}
       {result.profile_completeness < 0.7 && (
         <Notice>
-          شما به همه پرسش‌ها پاسخ نداده‌اید. با تکمیل پرسشنامه، دقت پیشنهادها
-          بیشتر می‌شود.
+          {result.interpretation && result.interpretation.length > 0 ? (
+            <>
+              این پیشنهادها فقط از نوشته شما ساخته شده‌اند. با{' '}
+              <Link href="/wizard">پاسخ به چند پرسش کوتاه</Link>، مثل سطح و بودجه، نتیجه
+              دقیق‌تر می‌شود.
+            </>
+          ) : (
+            'شما به همه پرسش‌ها پاسخ نداده‌اید. با تکمیل پرسشنامه، دقت پیشنهادها بیشتر می‌شود.'
+          )}
         </Notice>
+      )}
+
+      {result.interpretation && result.interpretation.length > 0 && (
+        <Interpretation entries={result.interpretation} />
       )}
 
       <section aria-label="دوره‌های پیشنهادی" className="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4 stagger-grid">
@@ -152,6 +169,10 @@ export function ResultsView({ runId }: { runId: string }) {
 
       {result.learning_paths.length > 0 && (
         <div className="d-flex flex-column gap-4">
+          <h2 className="h3 fw-bold text-center mb-0">
+            <i className="bi bi-signpost-2 text-primary me-2" aria-hidden />
+            {result.learning_paths.length > 1 ? 'نقشه‌راه‌های یادگیری شما' : 'نقشه‌راه یادگیری شما'}
+          </h2>
           {result.learning_paths.map((path) => (
             <LearningPathTimeline key={path.title_fa} path={path} />
           ))}
@@ -168,6 +189,38 @@ export function ResultsView({ runId }: { runId: string }) {
         <NewQuestionnaireLink className="btn btn-outline-primary mx-auto" />
       </footer>
     </div>
+  );
+}
+
+/**
+ * What the engine read from the visitor's own text, so a misreading is visible
+ * and can be corrected instead of silently steering the results.
+ */
+function Interpretation({ entries }: { entries: InterpretationEntry[] }) {
+  return (
+    <section aria-labelledby="interpretation-heading" className="card border-0 bg-light p-4">
+      <h2 id="interpretation-heading" className="h6 fw-bold mb-1">
+        <i className="bi bi-chat-text text-primary me-1" aria-hidden />
+        از نوشته شما این‌ها را برداشت کردیم
+      </h2>
+      <p className="small text-muted mb-3">
+        اگر چیزی اشتباه است، متن یا پاسخ‌ها را اصلاح کنید و دوباره پیشنهاد بگیرید.
+      </p>
+      <ul className="list-unstyled mb-0 d-flex flex-column gap-2 small">
+        {entries.map((entry, index) => (
+          <li key={`${entry.field}-${index}`} className="d-flex flex-wrap align-items-baseline gap-2">
+            <i
+              className={`bi ${entry.applied ? 'bi-check2 text-success' : 'bi-dash-circle text-muted'}`}
+              aria-label={entry.applied ? 'به کار رفت' : 'به کار نرفت'}
+            />
+            <span className="text-muted">{entry.label_fa}:</span>
+            <span className="fw-semibold">{entry.value_fa}</span>
+            {entry.evidence && <span className="text-muted">(از «{entry.evidence}»)</span>}
+            {entry.note_fa && <span className="w-100 text-muted ps-4">{entry.note_fa}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -11,13 +11,19 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-export default function WizardPage() {
+export default async function WizardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ mode?: string }>;
+}) {
+  const { mode } = await searchParams;
+
   return (
     <div className="min-vh-100">
       <SiteHeader brand="مشاور هوشمند دوره‌ها" />
 
       <main id="main" className="container py-5">
-        <Wizard />
+        <Wizard mode={mode === 'text' ? 'text' : 'full'} />
       </main>
     </div>
   );
