@@ -54,3 +54,6 @@ desktop.ini
 # docs/images/ IS tracked — it holds the README screenshots. The capture
 # harness that produces them is throwaway and is not.
 scripts/screenshots/
+
+# --- database dumps made on the server ----------------------------------------
+backups/

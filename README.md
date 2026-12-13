@@ -313,7 +313,7 @@ cPanel-compatible shapes.
 More moving parts, but you get hot reload and a debugger.
 
 **Database.** On Windows there's a helper that spins up a throwaway cluster on
-port 55432 without touching any PostgreSQL service you already have:
+port 15432 without touching any PostgreSQL service you already have:
 
 ```powershell
 .\scripts\start-test-db.ps1
@@ -330,7 +330,7 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 
 pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # requirements.txt plus pytest
 ```
 
 Install CPU-only torch first, deliberately. If you skip that line, pip resolves
@@ -380,18 +380,12 @@ These are all errors I hit while setting this up, not hypotheticals.
 <details>
 <summary><code>Microsoft Visual C++ 14.0 or greater is required</code> during pip install</summary>
 
-`chromadb` pulls in `chroma-hnswlib`, which has no Windows wheel and needs a C++
-compiler. You have two options. Either install the
-[Build Tools for Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/),
-or skip chromadb entirely and use FAISS, which ships a working Windows wheel:
-
-```
-VECTOR_BACKEND=faiss
-```
-
-in your `.env`. FAISS is a fully supported backend, not a downgrade — the two sit
-behind one interface. Linux containers build chromadb fine, so this only affects
-local Windows development.
+Only `requirements-chroma.txt` asks for a compiler: `chromadb` pulls in
+`chroma-hnswlib`, which has no Windows wheel. The default vector store is FAISS
+(`VECTOR_BACKEND=faiss`), which ships a working wheel, so `requirements.txt` and
+`requirements-dev.txt` install without one. Install chromadb only if you set
+`VECTOR_BACKEND=chroma`, and then install the
+[Build Tools for Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/) first.
 </details>
 
 <details>
@@ -447,8 +441,8 @@ annotated reference; these are the ones that matter most.
 | Variable | Default | Notes |
 |---|---|---|
 | `SECRET_KEY` | — | Required. Startup fails on the dev default in production. |
-| `EMBEDDING_MODEL` | `paraphrase-multilingual-MiniLM-L12-v2` | Local, Apache-2.0, ~120 MB. Reindex after changing it. |
-| `VECTOR_BACKEND` | `chroma` | Or `faiss`. Use `faiss` on Windows. |
+| `EMBEDDING_MODEL` | `paraphrase-multilingual-MiniLM-L12-v2` | Local, Apache-2.0, ~460 MB, baked into the Docker image. Rebuild and `reindex --force` after changing it. |
+| `VECTOR_BACKEND` | `faiss` | Or `chroma` (needs `requirements-chroma.txt`). |
 | `LLM_PROVIDER` | `local` | `local` needs no key and is the default. |
 | `MIN_CONFIDENCE_THRESHOLD` | `0.30` | Below this, a course is withheld rather than shown. |
 | `WP_MAX_CONCURRENCY` | `4` | Politeness cap. Please don't raise it. |

@@ -1,5 +1,9 @@
 # Deployment Guide
 
+> **Step-by-step instructions for a fresh VPS, in Persian:**
+> [`DEPLOYMENT_FA.md`](../DEPLOYMENT_FA.md). It is the authoritative runbook for
+> the current `docker-compose.yml`; this page explains the design behind it.
+
 Preferred target: a single VPS running Docker Compose, serving one institute.
 That is the realistic shape of this deployment, and the stack is sized for it.
 If the institute's actual hosting is cPanel rather than a VPS, see
@@ -73,14 +77,20 @@ hosting is cPanel rather than a VPS they control.
 
 | Resource | Minimum | Recommended | Why |
 |---|---|---|---|
-| CPU | 2 cores | 4 cores | Embedding 266 courses is CPU-bound |
-| RAM | 4 GB | 8 GB | ~1.5 GB for torch + the model, plus Postgres |
-| Disk | 20 GB | 40 GB | ~2.5 GB of images, the rest for Postgres and backups |
-| OS | Any Docker host | Ubuntu 22.04 LTS | — |
+| CPU | 2 cores | 2–4 cores | Embedding courses is CPU-bound |
+| RAM | 2 GB + 2 GB swap | 4 GB | The API holds torch and the model (~600–800 MB) |
+| Disk | 15 GB | 25 GB | The backend image is ~2.2 GB unpacked; the rest is Postgres and backups |
+| OS | Any Docker host | Ubuntu 24.04 LTS | — |
+
+Each service has a memory and CPU ceiling in `docker-compose.yml` (api 1.5 GB,
+scheduler 1.5 GB, postgres 512 MB, web 320 MB, redis 96 MB, nginx 64 MB).
+Only nginx publishes ports; PostgreSQL and Redis sit on an internal network with
+no route out.
 
 No GPU. No paid API. Outbound HTTPS to `mftshiraz.ir` is required for
 synchronisation, and to `huggingface.co` **at image build time only** (the model is
-baked in; set `HF_OFFLINE=true` for air-gapped runtime).
+baked into `/opt/model_cache` in the image and the containers run with
+`HF_OFFLINE=true`).
 
 ---
 
@@ -89,7 +99,8 @@ baked in; set `HF_OFFLINE=true` for air-gapped runtime).
 ### 1. Configure
 
 ```bash
-git clone <repository> && cd <repository>
+git clone https://github.com/Erfaani/Course_Recommender_mft_shiraz.git /opt/mft-recommender
+cd /opt/mft-recommender
 cp .env.example .env
 ```
 
@@ -111,9 +122,12 @@ Then set your public origin, which must match exactly or the browser will block
 API calls:
 
 ```dotenv
-ENVIRONMENT=production
+DOMAIN=recommender.mftshiraz.ir
+ALLOWED_HOSTS=recommender.mftshiraz.ir
 CORS_ORIGINS=https://recommender.mftshiraz.ir
 NEXT_PUBLIC_API_URL=/api
+NGINX_SITE=http          # https once the certificate exists (see TLS)
+HTTPS_ENABLED=false      # true together with NGINX_SITE=https
 ```
 
 > `NEXT_PUBLIC_API_URL` is inlined into the client bundle **at build time** —
@@ -142,7 +156,8 @@ curl -s localhost/health | jq
 
 `courses_indexed: 0` is expected — nothing has been synchronised yet.
 
-Migrations and seeding run automatically in the API entrypoint. To confirm:
+Migrations and seeding run automatically in the API entrypoint (only the `api`
+service sets `RUN_MIGRATIONS=1`; the scheduler never migrates). To confirm:
 
 ```bash
 docker compose logs api | grep -E "entrypoint|seed"
@@ -200,38 +215,29 @@ https://your-domain/admin/courses?needs_curation=true
 
 ## TLS
 
-The stack ships HTTP-only so it can be verified before DNS is pointed at it. To
-enable HTTPS:
+The stack starts on HTTP (`NGINX_SITE=http`) so it can be checked before the
+certificate exists. nginx serves the ACME challenge from a shared volume, so
+certbot runs as a container and nothing is installed on the host:
 
 ```bash
-sudo certbot certonly --standalone -d recommender.mftshiraz.ir
-sudo mkdir -p deploy/nginx/certs
-sudo cp /etc/letsencrypt/live/recommender.mftshiraz.ir/{fullchain,privkey}.pem \
-        deploy/nginx/certs/
+docker compose run --rm --entrypoint certbot certbot certonly --webroot \
+  -w /var/www/certbot -d recommender.mftshiraz.ir \
+  --email you@example.com --agree-tos --no-eff-email
 ```
 
-Uncomment the `server { listen 443 ssl; ... }` block at the bottom of
-`deploy/nginx/nginx.conf`, copy the `location` blocks from the port-80 server into
-it, then make port 80 redirect:
+Then in `.env`:
 
-```nginx
-server {
-    listen 80;
-    server_name recommender.mftshiraz.ir;
-    location /.well-known/acme-challenge/ { root /var/www/certbot; }
-    location / { return 301 https://$host$request_uri; }
-}
+```dotenv
+NGINX_SITE=https
+HTTPS_ENABLED=true
+COMPOSE_PROFILES=tls
 ```
 
-```bash
-docker compose restart nginx
-```
-
-Renewal (certbot's timer handles the certificate itself):
-
-```
-0 3 * * 1 cd /srv/mft && docker compose restart nginx
-```
+and `docker compose up -d`. nginx switches to
+`deploy/nginx/templates/https.conf.template` (HTTP redirects to HTTPS, HSTS on),
+Django marks cookies `Secure`, and the `certbot` service (profile `tls`) checks for
+renewal twice a day. nginx reloads itself every 12 hours to pick up a renewed
+certificate.
 
 ---
 
@@ -286,8 +292,9 @@ docker compose logs api | jq 'select(.request_id == "b8166ff9-...")'
 ## Backup and restore
 
 **PostgreSQL is the only stateful component that matters.** The vector store is a
-derived cache, rebuildable with `POST /admin/reindex`; the model cache is
-re-downloadable.
+derived cache, rebuildable with `manage.py reindex`; the model is part of the
+image. `scripts/backup-db.sh` takes a compressed dump into `backups/` and keeps
+the newest 14.
 
 ```bash
 # Backup
@@ -297,14 +304,13 @@ docker compose exec -T postgres pg_dump -U mft -Fc mft_recommender \
 # Restore
 docker compose exec -T postgres pg_restore -U mft -d mft_recommender --clean \
   < backup-2026-07-30.dump
-docker compose restart api
-curl -X POST localhost/api/v1/admin/reindex -H "Authorization: Bearer $TOKEN"
+docker compose exec scheduler python manage.py reindex
 ```
 
 Daily, keeping 14 days:
 
 ```
-0 2 * * * cd /srv/mft && docker compose exec -T postgres pg_dump -U mft -Fc mft_recommender > /backups/mft-$(date +\%F).dump && find /backups -name 'mft-*.dump' -mtime +14 -delete
+30 2 * * * cd /opt/mft-recommender && ./scripts/backup-db.sh >> backups/backup.log 2>&1
 ```
 
 Verify a restore into a scratch database periodically. An untested backup is not a
@@ -445,7 +451,7 @@ application = get_wsgi_application()
 ```
 
 cPanel's Python App UI creates the virtualenv and exposes an "Enter to the
-virtual environment" command — use it for `pip install -r requirements.txt`,
+virtual environment" command — use it for `pip install -r requirements-dev.txt`,
 `python manage.py migrate`, `python manage.py collectstatic`, and
 `python manage.py seed_data`, the same commands `docker-entrypoint.sh` runs,
 just invoked by hand (or by a cron job) instead of a container entrypoint.

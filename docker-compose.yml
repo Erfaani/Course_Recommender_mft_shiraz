@@ -1,11 +1,44 @@
-# Production-shaped Compose stack.
+# Production stack for one VPS.
 #
-# Every service has a health check, and dependent services wait for those checks
-# rather than merely for the container to start — the difference between a clean
-# `up` and a race where the API tries to migrate against a database that has not
-# finished initialising.
+# Sized for 2 vCPU / 4 GB RAM. Memory limits are ceilings, not reservations:
+# at rest the stack uses far less (see DEPLOYMENT_FA.md for measured figures).
+# Only nginx publishes ports. PostgreSQL and Redis sit on a network with no
+# route to the outside; the API and the scheduler also join `egress`, because
+# the scheduler must reach mftshiraz.ir to synchronise courses.
 
 name: mft-recommender
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-backend: &backend
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+  image: mft-recommender-backend:latest
+  restart: unless-stopped
+  # Overridable so a test run can use a throwaway file.
+  env_file:
+    - ${ENV_FILE:-.env}
+  logging: *logging
+
+x-backend-env: &backend-env
+  ENVIRONMENT: ${ENVIRONMENT:-production}
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  REDIS_URL: redis://redis:6379/0
+  CACHE_BACKEND: redis
+  # Baked into the image; never downloaded at runtime.
+  MODEL_CACHE_DIR: /opt/model_cache
+  HF_OFFLINE: "true"
+  VECTOR_BACKEND: ${VECTOR_BACKEND:-faiss}
+  VECTOR_STORE_PATH: /app/.vector_store
+  EMBEDDING_THREADS: ${EMBEDDING_THREADS:-2}
+  OMP_NUM_THREADS: ${EMBEDDING_THREADS:-2}
+  TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-1}
 
 services:
   postgres:
@@ -15,9 +48,21 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-mft}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       POSTGRES_DB: ${POSTGRES_DB:-mft_recommender}
-      # Persian text sorts correctly under ICU; the default C collation would
-      # order course titles nonsensically in admin lists.
+      # Persian titles sort correctly under ICU.
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=icu --icu-locale=fa-IR"
+    # Small-server settings: a few hundred courses and a handful of connections.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -27,125 +72,170 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 512M}
+    shm_size: 128mb
+    logging: *logging
     networks: [internal]
 
   redis:
+    # Holds only rate-limit counters, so it is small and needs no persistence:
+    # losing it resets the counters and nothing else.
     image: redis:7-alpine
     restart: unless-stopped
-    command: redis-server --save 60 1 --loglevel warning --maxmemory 256mb --maxmemory-policy allkeys-lru
-    volumes:
-      - redis_data:/data
+    command: redis-server --save "" --appendonly no --maxmemory 48mb --maxmemory-policy allkeys-lru --loglevel warning
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 96M}
+    logging: *logging
     networks: [internal]
 
   api:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    env_file: [.env]
+    <<: *backend
     environment:
-      POSTGRES_HOST: postgres
-      REDIS_URL: redis://redis:6379/0
-      MODEL_CACHE_DIR: /app/.model_cache
-      VECTOR_STORE_PATH: /app/.vector_store
+      <<: *backend-env
+      RUN_MIGRATIONS: "1"
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-1}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-4}
     volumes:
-      # Both are caches, not source data: the model cache avoids re-downloading
-      # ~120 MB on every deploy, and the vector store is rebuildable from
-      # Postgres via `POST /api/v1/admin/reindex`.
-      - model_cache:/app/.model_cache
+      # Derived from PostgreSQL and rebuildable with `manage.py reindex`.
       - vector_store:/app/.vector_store
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
     healthcheck:
-      # Fails only when the database is unreachable. A cold vector index reports
-      # "degraded" but still serves, so it must not fail the check.
-      test: ["CMD-SHELL", "python -c \"import urllib.request,json,sys; d=json.load(urllib.request.urlopen('http://localhost:8000/health')); sys.exit(0 if d['database'] else 1)\""]
-      interval: 20s
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health', timeout=8).status == 200 else 1)"]
+      interval: 30s
       timeout: 10s
       retries: 5
-      # Generous: the first request loads the embedding model into memory.
+      # Migrations and loading the model happen before the first answer.
       start_period: 180s
-    networks: [internal]
+    deploy:
+      resources:
+        limits: {cpus: "1.5", memory: 1536M}
+    networks: [internal, egress]
 
   scheduler:
-    # Same image, different entrypoint: runs scheduled synchronisation. Separated
-    # from the API so a long sync cannot compete with request handling, and so the
-    # API can be scaled horizontally without duplicating cron jobs.
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    restart: unless-stopped
+    # Same image. Synchronises courses nightly and refreshes the index; the
+    # embedding work runs in a short-lived subprocess so the model's memory is
+    # returned afterwards.
+    <<: *backend
+    # Uses the image the `api` service builds rather than building it again.
+    build: !reset null
+    pull_policy: never
     command: ["python", "manage.py", "run_scheduler"]
-    env_file: [.env]
     environment:
-      POSTGRES_HOST: postgres
-      REDIS_URL: redis://redis:6379/0
+      <<: *backend-env
+      RUN_MIGRATIONS: "0"
     volumes:
-      - model_cache:/app/.model_cache
       - vector_store:/app/.vector_store
     depends_on:
       api: {condition: service_healthy}
-    networks: [internal]
+    healthcheck:
+      # The scheduler touches this file every minute.
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time() - os.path.getmtime('/tmp/scheduler-heartbeat') < 180 else 1)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 1536M}
+    networks: [internal, egress]
 
   web:
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        # Baked in at build time: Next.js inlines NEXT_PUBLIC_* into the client
-        # bundle, so it cannot be supplied at runtime.
+        # Inlined into the browser bundle at build time.
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api}
+    image: mft-recommender-web:latest
     restart: unless-stopped
     environment:
       NODE_ENV: production
-      # Server-side calls stay on the internal network.
+      # Server-side requests (the homepage's learning paths) stay internal.
       INTERNAL_API_URL: http://api:8000
+      NODE_OPTIONS: --max-old-space-size=192
     depends_on:
       api: {condition: service_healthy}
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
-      interval: 20s
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1"]
+      interval: 30s
       timeout: 5s
       retries: 5
       start_period: 40s
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 320M}
+    logging: *logging
     networks: [internal]
 
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN is required, e.g. recommender.example.com}
+    # Reloads every 12 hours so a certificate renewed by certbot is picked up.
+    command: ["/bin/sh", "-c", "while :; do sleep 12h; nginx -s reload; done & exec /docker-entrypoint.sh nginx -g 'daemon off;'"]
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
     volumes:
       - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./deploy/nginx/certs:/etc/nginx/certs:ro
+      - ./deploy/nginx/snippets:/etc/nginx/snippets:ro
+      # `http` until a certificate exists, then `https` (NGINX_SITE in .env).
+      - ./deploy/nginx/templates/${NGINX_SITE:-http}.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - certbot_www:/var/www/certbot:ro
+      - letsencrypt:/etc/letsencrypt:ro
       - nginx_cache:/var/cache/nginx
     depends_on:
       api: {condition: service_healthy}
-      web: {condition: service_started}
+      web: {condition: service_healthy}
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost/nginx-health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/nginx-health >/dev/null || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
-    networks: [internal, public]
+    deploy:
+      resources:
+        limits: {cpus: "0.5", memory: 64M}
+    logging: *logging
+    networks: [internal, egress]
+
+  certbot:
+    # Renews the Let's Encrypt certificate twice a day when it is due. Started
+    # only with the `tls` profile (COMPOSE_PROFILES=tls in .env); the first
+    # certificate is requested by hand, see DEPLOYMENT_FA.md.
+    image: certbot/certbot:latest
+    profiles: ["tls"]
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
+    volumes:
+      - certbot_www:/var/www/certbot
+      - letsencrypt:/etc/letsencrypt
+    deploy:
+      resources:
+        limits: {cpus: "0.25", memory: 128M}
+    logging: *logging
+    networks: [egress]
 
 volumes:
   postgres_data:
-  redis_data:
-  model_cache:
   vector_store:
   nginx_cache:
+  certbot_www:
+  letsencrypt:
 
 networks:
-  # Only nginx bridges to `public`; Postgres, Redis and the API are unreachable
-  # from outside the stack.
+  # No route to the outside world: PostgreSQL and Redis live only here.
   internal:
     internal: true
-  public:
+  # Outbound access and published ports.
+  egress:
