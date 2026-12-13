@@ -30,23 +30,27 @@ import structlog
 from django.conf import settings as default_settings
 from catalog.models import Course
 from engine.nlp.embeddings import EmbeddingBackend, get_embedding_backend
-from engine.nlp.persian import normalize, tokenize
+from engine.nlp.persian import contains_term, normalize, tokenize
 from engine.nlp.vector_store import VectorStore, get_vector_store
+from engine.recommender.curriculum import SKILLS, match_key, skills_taught
 from engine.recommender.dedupe import FamilyGroup, group_by_family
 from engine.recommender.profile import UserProfile
 from engine.recommender.rules import (
+    REASON_INTEREST_MATCH,
     REASON_POPULAR,
+    REASON_WANTED_SKILL,
     Reason,
+    course_text_key,
     passes_hard_filters,
     score_rules,
 )
-from engine.recommender.taxonomy import interest_query_text
+from engine.recommender.taxonomy import interest_query_text, keywords_for_interests
 
 logger = structlog.get_logger(__name__)
 
 #: Bumped whenever scoring changes in a way that makes historical scores
 #: incomparable. Persisted on every run so analytics can segment by version.
-ENGINE_VERSION = "1.1.0"
+ENGINE_VERSION = "1.2.0"
 
 REASON_SEMANTIC = "semantic_similarity"
 REASON_LOW_CONFIDENCE = "low_confidence"
@@ -66,7 +70,11 @@ class ScoredCourse:
 
     @property
     def match_percent(self) -> int:
-        """Score as a whole percentage, for display on a card."""
+        """Blended score on a 0-100 scale, for display on a card.
+
+        A relative ranking score, not a probability and not calibrated against
+        outcomes. The interface labels it accordingly.
+        """
         return int(round(self.score * 100))
 
 
@@ -84,6 +92,9 @@ class RecommendationResult:
     engine_version: str = ENGINE_VERSION
     embedding_model: str | None = None
     weights: dict[str, float] = field(default_factory=dict)
+    #: Blended score of every eligible course regardless of budget, so the
+    #: roadmap planner can choose between courses without a second pass.
+    course_scores: dict[int, float] = field(default_factory=dict)
 
 
 class RecommendationEngine:
@@ -96,7 +107,7 @@ class RecommendationEngine:
     def __init__(
         self,
         *,
-        config: Settings | None = None,
+        config: Any | None = None,
         embedder: EmbeddingBackend | None = None,
         vector_store: VectorStore | None = None,
     ) -> None:
@@ -134,7 +145,7 @@ class RecommendationEngine:
 
     def _build_query_text(self, profile: UserProfile) -> str:
         """Compose the natural-language query embedded for retrieval."""
-        parts = [interest_query_text(list(profile.interests), [profile.goal] if profile.goal else [])]
+        parts = [interest_query_text(list(profile.broad_interests), [profile.goal] if profile.goal and not profile.names_a_subject else [])]
         if profile.free_text:
             parts.append(profile.free_text)
         text = normalize(" ".join(p for p in parts if p))
@@ -150,31 +161,18 @@ class RecommendationEngine:
         are precisely what a semantic model tends to blur, and precisely what a
         user searching for them cares about most.
         """
-        from engine.recommender.taxonomy import keywords_for_interests
-
-        vocabulary = keywords_for_interests(list(profile.interests))
+        vocabulary = keywords_for_interests(list(profile.broad_interests))
+        for skill_id in profile.wanted_skills:
+            vocabulary.update((*SKILLS[skill_id].titles, *SKILLS[skill_id].aliases))
         if not vocabulary:
             return 0.0
 
-        haystack = normalize(
-            " ".join(
-                filter(
-                    None,
-                    [
-                        course.title_fa,
-                        course.summary or "",
-                        " ".join(course.keywords or []),
-                        " ".join(course.learning_objectives or []),
-                        " ".join(s.name_fa for s in course.skills.all()),
-                    ],
-                )
-            ),
-            keep_newlines=False,
-        )
-        if not haystack:
-            return 0.0
-
-        hits = sum(1 for term in vocabulary if normalize(term, keep_newlines=False) in haystack)
+        haystack = course_text_key(course)
+        hits = sum(1 for term in {match_key(t) for t in vocabulary} if contains_term(haystack, term))
+        if skills_taught(course.title_fa) & set(profile.wanted_skills):
+            # A skill has far fewer wordings than a whole interest, so counting
+            # words alone would undersell the exact course they asked for.
+            hits += 3
         if hits == 0:
             return 0.0
         # Saturating: 4+ distinct term hits is already a strong topical match.
@@ -210,15 +208,18 @@ class RecommendationEngine:
             profile, pool_size=self._settings.RECOMMENDATION_CANDIDATE_POOL
         )
 
-        scored, filtered_out = self._score_all(candidates, profile, semantic, enforce_budget=True)
+        eligible, _ = self._score_all(candidates, profile, semantic, enforce_budget=False)
+        scored = [
+            item for item in eligible if passes_hard_filters(item.course, profile).passed
+        ]
+        filtered_out = len(candidates) - len(scored)
         used_fallback = False
 
         if not scored:
             # An over-constrained profile (usually a low budget) would otherwise
             # produce an empty page. Relax budget once and record that we did.
-            scored, filtered_out = self._score_all(
-                candidates, profile, semantic, enforce_budget=False
-            )
+            scored = eligible
+            filtered_out = len(candidates) - len(scored)
             used_fallback = bool(scored)
             if used_fallback:
                 logger.info("engine.fallback_used", candidates=len(candidates))
@@ -236,8 +237,11 @@ class RecommendationEngine:
             if len(selected) >= limit:
                 break
             representative = group.representative
-            # Withhold weak matches rather than padding the list to five.
-            if representative.score < self._settings.MIN_CONFIDENCE_THRESHOLD:
+            # Withhold weak matches rather than padding the list to five. A
+            # course on another subject is weak however well price and level fit.
+            if representative.score < self._settings.MIN_CONFIDENCE_THRESHOLD or (
+                profile.names_a_subject and not self._is_on_topic(representative)
+            ):
                 continue
             selected.append(representative)
             if group.alternates:
@@ -292,6 +296,13 @@ class RecommendationEngine:
             duration_ms=duration_ms,
             embedding_model=self._embedder.model_name,
             weights=weights,
+            course_scores={item.course.id: item.score for item in eligible},
+        )
+
+    @staticmethod
+    def _is_on_topic(item: ScoredCourse) -> bool:
+        return any(
+            reason.code in (REASON_INTEREST_MATCH, REASON_WANTED_SKILL) for reason in item.reasons
         )
 
     def _score_all(

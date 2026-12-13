@@ -17,25 +17,57 @@ all, so this costs nothing in the common case.
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 
 import structlog
-from django.conf import settings
+from django.db import transaction
+from django.db.models import F
+
+from rest_framework.exceptions import APIException
 
 from accounts.models import UserSession
 from catalog.models import Course
-from common.enums import CourseStatus
-from engine.llm.provider import ExplanationRequest, get_llm_provider, render_reason_fa
-from engine.recommender.engine import RecommendationEngine, RecommendationResult
-from engine.recommender.learning_path import LearningPathBuilder, LearningPathPlan
+from common.enums import CourseStatus, InterestArea
+from common.labels import label
+from engine.llm.provider import ExplanationRequest, ExplanationResult, get_llm_provider, render_reason_fa
+from engine.nlp.persian import normalize, to_persian_digits, tokenize
+from engine.recommender.curriculum import SKILLS
+from engine.recommender.engine import RecommendationEngine, RecommendationResult, ScoredCourse
+from engine.recommender.learning_path import (
+    LearningPathBuilder,
+    LearningPathPlan,
+    mark_shared_steps,
+)
 from engine.recommender.profile import AnswerSet, UserProfile, build_profile
-from questionnaire.models import QuestionnaireAnswer
+from questionnaire.views import latest_answers
 from recommendations.models import LearningPath, LearningPathStep, RecommendationItem, RecommendationRun
 
 logger = structlog.get_logger(__name__)
+
+
+class InsufficientInput(APIException):
+    """The visitor gave nothing a recommendation could honestly be based on."""
+
+    status_code = 422
+    default_code = "insufficient_input"
+    default_detail = (
+        "از نوشته‌تان موضوعی پیدا نکردیم. لطفاً بنویسید دنبال یادگیری چه چیزی هستید، مثلاً «می‌خواهم "
+        "پایتون یاد بگیرم»، یا به چند پرسش جواب بدهید."
+    )
+
+
+def has_enough_input(profile: UserProfile) -> bool:
+    """Whether the profile says anything about what the visitor wants.
+
+    One answered question is enough, and so is text that names a subject. Text
+    without a recognised subject still counts when it is long enough for the
+    semantic search to work with («دوست دارم با پارچه و رنگ کار کنم»).
+    """
+    if profile.names_a_subject or profile.goal or profile.current_level:
+        return True
+    return bool(profile.free_text) and len(tokenize(normalize(profile.free_text))) >= 4
 
 
 @dataclass(slots=True)
@@ -64,25 +96,17 @@ class RecommendationService:
         self._engine = engine or RecommendationEngine()
         self._paths = path_builder or LearningPathBuilder()
 
+    @property
+    def engine(self) -> RecommendationEngine:
+        return self._engine
+
     def load_profile(self, session_id: uuid.UUID) -> UserProfile:
         """Rebuild a user's profile from their latest answer per question.
 
         Answers are append-only with a `revision` counter, so the newest
         revision of each question wins.
         """
-        rows = QuestionnaireAnswer.objects.filter(session_id=session_id).order_by(
-            "question_key", "-revision"
-        )
-
-        values: dict[str, list[str]] = {}
-        free_text: dict[str, str] = {}
-        for row in rows:
-            if row.question_key in values:
-                continue  # Already have the newest revision for this question.
-            values[row.question_key] = list(row.selected_values or [])
-            if row.free_text:
-                free_text[row.question_key] = row.free_text
-
+        values, free_text = latest_answers(session_id)
         return build_profile(AnswerSet(values=values, free_text=free_text))
 
     def load_candidates(self) -> list[Course]:
@@ -95,7 +119,11 @@ class RecommendationService:
         return list(
             Course.objects.filter(
                 status=CourseStatus.ACTIVE, admin_hidden=False, deleted_at__isnull=True
-            ).prefetch_related("categories", "skills", "tags", "media", "schedules")
+            )
+            # The raw upstream payload and page HTML are several times larger
+            # than everything the engine reads, for every course, every request.
+            .defer("raw_payload", "description_html", "description_text", "instructor_bio")
+            .prefetch_related("categories", "skills", "tags", "media", "schedules")
         )
 
     def recommend(
@@ -107,74 +135,70 @@ class RecommendationService:
     ) -> RecommendationBundle:
         """Generate, persist and explain a set of recommendations."""
         profile = self.load_profile(session.id)
+        if not has_enough_input(profile):
+            raise InsufficientInput()
         candidates = self.load_candidates()
 
         result = self._engine.recommend(candidates, profile, top_n=top_n)
+        plans = self.plan_paths(candidates, profile, result) if include_learning_path else []
 
-        run = RecommendationRun.objects.create(
-            id=uuid.uuid4(),
-            session=session,
-            user_id=session.user_id,
-            profile_snapshot=profile.to_snapshot(),
-            weights_snapshot=result.weights,
-            engine_version=result.engine_version,
-            embedding_model=result.embedding_model,
-            candidate_count=result.candidate_count,
-            returned_count=len(result.items),
-            filtered_out_count=result.filtered_out_count,
-            duration_ms=result.duration_ms,
-            used_fallback=result.used_fallback,
-        )
+        # Explanations first: with an HTTP provider configured this is network
+        # I/O, and nothing slow may run while a transaction is open.
+        snapshot = profile.to_snapshot()
+        explained = [self._explain(scored, snapshot) for scored in result.items]
+        explanations = {
+            scored.course.id: explanation.bullets
+            for scored, (_, explanation) in zip(result.items, explained, strict=True)
+        }
 
-        provider = get_llm_provider()
-        explanations: dict[int, list[str]] = {}
-        items_to_save: list[RecommendationItem] = []
-        courses_to_update: list[Course] = []
-
-        for rank, scored in enumerate(result.items, start=1):
-            reason_dicts = [reason.to_dict() for reason in scored.reasons]
-
-            explanation = asyncio.run(
-                provider.explain(
-                    ExplanationRequest(
-                        course_title=scored.course.title_fa,
-                        reasons=reason_dicts,
-                        match_percent=scored.match_percent,
-                        profile_summary=profile.to_snapshot(),
+        with transaction.atomic():
+            run = RecommendationRun.objects.create(
+                id=uuid.uuid4(),
+                session=session,
+                user_id=session.user_id,
+                profile_snapshot=snapshot,
+                weights_snapshot=result.weights,
+                engine_version=result.engine_version,
+                embedding_model=result.embedding_model,
+                candidate_count=result.candidate_count,
+                returned_count=len(result.items),
+                filtered_out_count=result.filtered_out_count,
+                duration_ms=result.duration_ms,
+                used_fallback=result.used_fallback,
+            )
+            RecommendationItem.objects.bulk_create(
+                [
+                    RecommendationItem(
+                        run=run,
+                        course_id=scored.course.id,
+                        rank=rank,
+                        score=scored.score,
+                        semantic_score=scored.semantic_score,
+                        content_score=scored.content_score,
+                        rule_score=scored.rule_score,
+                        popularity_score=scored.popularity_score,
+                        reason_codes=reasons,
+                        explanation_fa=explanation.summary,
+                        explanation_source=explanation.source,
                     )
-                )
+                    for rank, (scored, (reasons, explanation)) in enumerate(
+                        zip(result.items, explained, strict=True), start=1
+                    )
+                ]
             )
-            explanations[scored.course.id] = explanation.bullets
-
-            items_to_save.append(
-                RecommendationItem(
-                    run=run,
-                    course_id=scored.course.id,
-                    rank=rank,
-                    score=scored.score,
-                    semantic_score=scored.semantic_score,
-                    content_score=scored.content_score,
-                    rule_score=scored.rule_score,
-                    popularity_score=scored.popularity_score,
-                    reason_codes=reason_dicts,
-                    explanation_fa=explanation.summary,
-                    explanation_source=explanation.source,
-                )
+            # Incremented in the database, so simultaneous visitors cannot
+            # overwrite each other's count.
+            Course.objects.filter(id__in=[s.course.id for s in result.items]).update(
+                recommend_count=F("recommend_count") + 1
             )
-            # Denormalised counter, used by the popularity signal.
-            scored.course.recommend_count += 1
-            courses_to_update.append(scored.course)
+            for order, plan in enumerate(plans):
+                self._persist_path(run, plan, sort_order=order)
 
-        RecommendationItem.objects.bulk_create(items_to_save)
-        if courses_to_update:
-            Course.objects.bulk_update(courses_to_update, ["recommend_count"])
-
-        plans: list[LearningPathPlan] = []
-        if include_learning_path and len(result.items) >= 2:
-            plans = self._build_learning_paths(run, candidates, profile, result)
-
-        session.last_activity_at = datetime.now(timezone.utc)
-        session.save(update_fields=["last_activity_at"])
+            now = datetime.now(timezone.utc)
+            session.last_activity_at = now
+            session.is_completed = True
+            session.completed_at = now
+            session.save(update_fields=["last_activity_at", "is_completed", "completed_at"])
 
         logger.info(
             "recommendation.generated",
@@ -186,70 +210,79 @@ class RecommendationService:
             run=run, result=result, plans=plans, profile=profile, explanations=explanations
         )
 
-    def _build_learning_paths(
+    @staticmethod
+    def _explain(scored: ScoredCourse, snapshot: dict) -> tuple[list[dict], ExplanationResult]:
+        reasons = [reason.to_dict() for reason in scored.reasons]
+        explanation = asyncio.run(
+            get_llm_provider().explain(
+                ExplanationRequest(
+                    course_title=scored.course.title_fa,
+                    reasons=reasons,
+                    match_percent=scored.match_percent,
+                    profile_summary=snapshot,
+                )
+            )
+        )
+        return reasons, explanation
+
+    def plan_paths(
         self,
-        run: RecommendationRun,
         candidates: list[Course],
         profile: UserProfile,
         result: RecommendationResult,
     ) -> list[LearningPathPlan]:
-        """Build one roadmap per selected interest, never mixing subjects.
+        """Build one roadmap per interest, never mixing subjects.
 
-        A single path built from the overall top-N recommendations routinely
-        threads unrelated subjects together — a user who picked "هوش مصنوعی",
-        "برنامه‌نویسی" and "هنر" would see one "roadmap" alternating between
-        them as if each step built on the last. Instead, every selected
-        interest gets its own path, built from courses re-ranked for *that*
-        interest alone — reusing the full engine (hard filters, scoring,
-        dedup) with a profile narrowed to just this interest — so ordering
-        only ever implies a real pedagogical relationship.
+        Planned from the whole catalogue rather than from the ranked list, so a
+        foundation that ranks low for the visitor's query is still put first.
+        The scores of the ranking pass are reused; nothing is embedded twice.
         """
-        if not profile.interests:
-            # No interest signal to split on (an incomplete session): fall
-            # back to one mixed path from the overall top matches rather than
-            # showing nothing.
-            plan = self._paths.build([scored.course for scored in result.items], profile)
-            if plan is None:
+        interests = list(profile.interests[: self.MAX_LEARNING_PATHS])
+        guessed = False
+        if not interests:
+            inferred = self._paths.infer_interest(item.course for item in result.items)
+            # A profile with neither a goal nor a word of text gives nothing to
+            # infer from; the ranking would only reflect price and level.
+            if inferred is None or not (profile.goal or profile.free_text):
                 return []
-            self._persist_path(run, plan, interest=None, sort_order=0)
-            return [plan]
+            interests, guessed = [inferred], True
 
-        plans: list[LearningPathPlan] = []
-        for order, interest in enumerate(profile.interests[: self.MAX_LEARNING_PATHS]):
-            narrowed_profile = dataclasses.replace(profile, interests=(interest,))
-            narrowed_result = self._engine.recommend(candidates, narrowed_profile)
-            plan = self._paths.build(
-                [scored.course for scored in narrowed_result.items], narrowed_profile
-            )
+        plans = []
+        for interest in interests:
+            plan = self._paths.plan(candidates, profile, InterestArea(interest), result.course_scores)
             if plan is None:
                 continue
-            self._persist_path(run, plan, interest=interest.value, sort_order=order)
+            if guessed:
+                plan.notes_fa.insert(
+                    0,
+                    "حوزه‌ای انتخاب نکرده بودید؛ این مسیر از روی نزدیک‌ترین دوره‌ها به پاسخ‌های "
+                    "شما حدس زده شده است.",
+                )
             plans.append(plan)
+        mark_shared_steps(plans)
         return plans
 
-    def _persist_path(
-        self,
-        run: RecommendationRun,
-        plan: LearningPathPlan,
-        *,
-        interest: str | None,
-        sort_order: int,
-    ) -> None:
+    def _persist_path(self, run: RecommendationRun, plan: LearningPathPlan, *, sort_order: int) -> None:
         path = LearningPath.objects.create(
             run=run,
-            interest=interest,
+            interest=plan.interest,
             sort_order=sort_order,
             title_fa=plan.title_fa,
             summary_fa=plan.summary_fa,
             total_hours=plan.total_hours,
-            total_cost_toman=float(plan.total_cost_toman) if plan.total_cost_toman else None,
+            # Zero is a real total (free courses); only None means unknown.
+            total_cost_toman=(
+                float(plan.total_cost_toman) if plan.total_cost_toman is not None else None
+            ),
             estimated_weeks=plan.estimated_weeks,
+            details=plan_details(plan),
         )
         LearningPathStep.objects.bulk_create(
             [
                 LearningPathStep(
                     path=path,
                     step_number=step.step_number,
+                    phase_number=step.phase_number,
                     course_id=step.course.id if step.course else None,
                     title_fa=step.title_fa,
                     rationale_fa=step.rationale_fa,
@@ -289,7 +322,12 @@ class RecommendationService:
         are a consequence of ranking — letting them drive ranking directly
         would create a feedback loop that entrenches whatever was shown first.
         """
-        courses = list(Course.objects.all())
+        courses = list(
+            Course.objects.only(
+                "id", "click_count", "recommend_count", "positive_feedback_count",
+                "negative_feedback_count", "popularity_score",
+            )
+        )
         if not courses:
             return 0
 
@@ -303,7 +341,10 @@ class RecommendationService:
                 3.0 * ctr + 1.0 * (net_feedback / impressions) + 0.2 * min(1.0, impressions / 100)
             )
 
-        peak = max(raw.values()) or 1.0
+        # Net-negative feedback can push every score below zero.
+        peak = max(raw.values())
+        if peak <= 0:
+            peak = 1.0
         for course in courses:
             course.popularity_score = max(0.0, min(1.0, raw[course.id] / peak))
 
@@ -311,6 +352,98 @@ class RecommendationService:
         return len(courses)
 
 
+_FIELD_LABELS_FA = {
+    "goal": "هدف",
+    "current_level": "سطح فعلی",
+    "interests": "حوزه",
+    "budget": "بودجه هر دوره",
+    "weekly_time": "زمان هفتگی",
+    "delivery_preference": "شیوه برگزاری",
+    "certificate_importance": "گواهی",
+    "known_skills": "بلدید",
+    "unknown_skills": "بلد نیستید",
+    "wanted_skills": "دنبالش هستید",
+    "language": "زبان",
+    "language_level": "سطح زبان",
+}
+_LABEL_KINDS = {
+    "goal": "goal",
+    "current_level": "difficulty",
+    "interests": "interest",
+    "delivery_preference": "delivery_preference",
+    "certificate_importance": "certificate_importance",
+    "budget": "budget",
+    "weekly_time": "weekly_time",
+}
+
+
+def describe_interpretation(profile: UserProfile) -> list[dict]:
+    """What was read from the free text, in Persian, for the visitor to check."""
+
+    def show(name: str, value) -> str:
+        if name.endswith("_skills"):
+            return SKILLS[value].name_fa if value in SKILLS else str(value)
+        if isinstance(value, (int, float)):
+            number = to_persian_digits(f"{value:,.0f}" if name == "budget" else f"{value:g}")
+            return f"{number} تومان" if name == "budget" else f"{number.replace('.', '٫')} ساعت"
+        return label(_LABEL_KINDS.get(name, ""), value)
+
+    described = []
+    for entry in profile.interpretation:
+        name, other = entry["field"], entry["conflicts_with"]
+        note = None
+        if name == "interests" and not entry["applied"]:
+            note = "نوشته‌اید علاقه ندارید، ولی در پرسش‌نامه انتخابش کرده‌اید؛ انتخاب شما حفظ شد."
+        elif other and entry["applied"]:
+            note = f"چون نوشته بودید اصلاحش می‌کنید، جای پاسخ «{show(name, other)}» را گرفت."
+        elif other:
+            note = f"با پاسخ «{show(name, other)}» نمی‌خواند؛ پاسخ پرسش‌نامه ملاک شد."
+        described.append(
+            {
+                "field": name,
+                "label_fa": _FIELD_LABELS_FA.get(name, name),
+                "value_fa": show(name, entry["value"]),
+                "applied": entry["applied"],
+                "evidence": entry["evidence"],
+                "note_fa": note,
+            }
+        )
+    return described
+
+
+def plan_details(plan: LearningPathPlan) -> dict:
+    """The parts of a roadmap that are not columns, as plain JSON.
+
+    Courses are stored by id so an old run never shows a stale copy of a course.
+    """
+    return {
+        "start_level_fa": plan.start_level_fa,
+        "target_fa": plan.target_fa,
+        "progression_fa": plan.progression_fa,
+        "weekly_plan_fa": plan.weekly_plan_fa,
+        "notes_fa": plan.notes_fa,
+        "hours_known_steps": plan.hours_known_steps,
+        "phases": [asdict(phase) for phase in plan.phases],
+        "gaps": [asdict(gap) for gap in plan.gaps],
+        "assumed": [
+            {"name_fa": a.name_fa, "basis": a.basis, "course_id": a.course.id if a.course else None}
+            for a in plan.assumed
+        ],
+        "next_course_ids": [c.id for c in plan.next_courses],
+        "bundle_course_ids": [c.id for c in plan.bundles],
+        "steps": [
+            {
+                "step_number": step.step_number,
+                "skill_fa": step.skill_fa,
+                "over_budget": step.over_budget,
+                "requirements": [asdict(r) for r in step.requirements],
+                "alternative_course_ids": [c.id for c in step.alternatives],
+            }
+            for step in plan.steps
+        ],
+    }
+
+
 def count_active_courses() -> int:
-    """Number of recommendable courses, used by the health endpoint."""
+    """Number of recommendable courses in the database."""
     return Course.objects.filter(status=CourseStatus.ACTIVE, deleted_at__isnull=True).count()

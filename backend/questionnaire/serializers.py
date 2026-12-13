@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from engine.nlp.freetext import MAX_LENGTH, clean_free_text
+
 
 class QuestionOptionSerializer(serializers.Serializer):
     value = serializers.CharField()
@@ -43,12 +45,21 @@ class AnswerInSerializer(serializers.Serializer):
     question_key = serializers.CharField(min_length=1, max_length=64)
     # Always a list, even for single-choice, so the client has one shape.
     selected_values = serializers.ListField(
-        child=serializers.CharField(), default=list, max_length=20
+        child=serializers.CharField(max_length=64), default=list, max_length=20
     )
     free_text = serializers.CharField(
-        max_length=2000, allow_null=True, allow_blank=True, required=False
+        max_length=MAX_LENGTH,
+        allow_null=True,
+        allow_blank=True,
+        required=False,
+        error_messages={"max_length": "متن نباید بیشتر از {max_length} نویسه باشد."},
     )
     time_spent_ms = serializers.IntegerField(min_value=0, max_value=3_600_000, required=False, allow_null=True)
+
+    def validate_free_text(self, value: str | None) -> str | None:
+        # Cleaned before storage, so markup and contact details never land in
+        # the database at all.
+        return clean_free_text(value) or None
 
 
 class AnswersSubmitSerializer(serializers.Serializer):
@@ -60,4 +71,6 @@ class SessionStateSerializer(serializers.Serializer):
     session_id = serializers.UUIDField()
     # Echoed back so a resumed session can restore prior answers.
     answers = serializers.DictField(child=serializers.ListField(child=serializers.CharField()))
+    # Kept apart from `answers` so existing clients see an unchanged shape.
+    free_text = serializers.DictField(child=serializers.CharField(), default=dict)
     furthest_step = serializers.IntegerField(default=0)

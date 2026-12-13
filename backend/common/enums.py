@@ -68,25 +68,29 @@ class GoalType(models.TextChoices):
     PERSONAL_INTEREST = "personal_interest"
 
 
-class OutcomeType(models.TextChoices):
-    EMPLOYMENT = "employment"
-    FREELANCING = "freelancing"
-    IMMIGRATION = "immigration"
-    FURTHER_STUDY = "further_study"
-    START_BUSINESS = "start_business"
-    UPSKILLING = "upskilling"
+class CertificateImportance(models.TextChoices):
+    ESSENTIAL = "essential"
+    NICE_TO_HAVE = "nice_to_have"
+    NOT_IMPORTANT = "not_important"
 
 
 class BudgetBand(models.TextChoices):
-    UNDER_5M = "under_5m"
-    FROM_5M_TO_10M = "from_5m_to_10m"
+    UNDER_3M = "under_3m"
+    FROM_3M_TO_6M = "from_3m_to_6m"
+    FROM_6M_TO_10M = "from_6m_to_10m"
     FROM_10M_TO_20M = "from_10m_to_20m"
     UNLIMITED = "unlimited"
 
 
+# Bracket boundaries were re-derived from the live catalogue's actual price
+# distribution (132 priced, active courses; median ~5.7M, 90th percentile
+# ~18.4M), not chosen as round numbers first: the original 5M/10M/20M split
+# put 78% of the catalogue in its bottom two bands and only 6% above 20M.
+# These bands split it roughly 20/35/24/16/6.
 _BUDGET_CEILING: dict[str, int | None] = {
-    BudgetBand.UNDER_5M: 5_000_000,
-    BudgetBand.FROM_5M_TO_10M: 10_000_000,
+    BudgetBand.UNDER_3M: 3_000_000,
+    BudgetBand.FROM_3M_TO_6M: 6_000_000,
+    BudgetBand.FROM_6M_TO_10M: 10_000_000,
     BudgetBand.FROM_10M_TO_20M: 20_000_000,
     BudgetBand.UNLIMITED: None,
 }
@@ -134,6 +138,10 @@ class InterestArea(models.TextChoices):
     FILMMAKING = "filmmaking"
     PHOTOGRAPHY = "photography"
     ART = "art"
+    # About a third of the active catalogue belongs to these two, and no
+    # questionnaire option reached it before.
+    BUSINESS = "business"
+    FASHION = "fashion"
 
 
 class QuestionType(models.TextChoices):

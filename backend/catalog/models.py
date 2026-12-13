@@ -313,7 +313,7 @@ class Course(TimestampedModel):
             models.Index(fields=["status", "difficulty"], name="ix_courses_status_difficulty"),
             models.Index(fields=["price_toman"], name="ix_courses_price"),
             # Trigram index for fuzzy Persian title search. Requires the
-            # `pg_trgm` extension — created by deploy/postgres/init/01-extensions.sql.
+            # `pg_trgm` extension, created by migration 0001 (and the Postgres init script).
             GinIndex(fields=["title_fa"], name="ix_courses_title_trgm", opclasses=["gin_trgm_ops"]),
         ]
 

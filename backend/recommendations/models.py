@@ -117,6 +117,9 @@ class LearningPath(TimestampedModel):
     total_cost_toman = models.FloatField(null=True, blank=True)
     # Projected calendar duration given the user's declared weekly availability.
     estimated_weeks = models.FloatField(null=True, blank=True)
+    # Phases, gaps, assumptions and notes of the plan. JSON because it is only
+    # ever written and read whole; see `recommendations.services.plan_details`.
+    details = models.JSONField(default=dict, blank=True)
 
     class Meta:
         db_table = "learning_paths"
@@ -128,6 +131,7 @@ class LearningPathStep(TimestampedModel):
 
     path = models.ForeignKey(LearningPath, on_delete=models.CASCADE, related_name="steps")
     step_number = models.SmallIntegerField()
+    phase_number = models.SmallIntegerField(default=1)
     # Nullable: a stage may describe a competency the institute does not yet
     # offer a course for, which is itself a useful signal for the institute.
     course = models.ForeignKey(Course, null=True, blank=True, on_delete=models.SET_NULL)

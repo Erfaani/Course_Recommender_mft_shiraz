@@ -1,10 +1,9 @@
-"""Vector index abstraction over ChromaDB and FAISS.
+"""Vector index abstraction over FAISS and ChromaDB.
 
 Both backends satisfy one small interface, so the recommendation engine never
-depends on which is deployed. ChromaDB is the default because it persists
-metadata alongside vectors and needs no separate ID bookkeeping; FAISS is
-available for deployments that want a single memory-mapped file and lower
-overhead.
+depends on which is deployed. FAISS is the default: for a few hundred vectors
+it is one small library and one file. ChromaDB remains available as an optional
+install (`requirements-chroma.txt`) for anyone already using it.
 
 The corpus here is ~266 courses. At that scale exact search is instantaneous, so
 neither backend uses approximate indexing — recall is 100% by construction, and
@@ -14,6 +13,7 @@ there is nothing to tune.
 from __future__ import annotations
 
 import json
+import os
 import threading
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,6 +54,8 @@ class VectorStore(Protocol):
     ) -> list[VectorMatch]: ...
 
     def count(self) -> int: ...
+
+    def ids(self) -> set[int]: ...
 
     def reset(self) -> None: ...
 
@@ -157,6 +159,9 @@ class ChromaVectorStore:
     def count(self) -> int:
         return self._ensure_collection().count()
 
+    def ids(self) -> set[int]:
+        return {int(i) for i in self._ensure_collection().get(include=[]).get("ids", [])}
+
     def reset(self) -> None:
         collection = self._ensure_collection()
         existing = collection.get(include=[]).get("ids", [])
@@ -170,6 +175,10 @@ class FaissVectorStore:
     FAISS stores only vectors, so the id ordering and metadata are persisted
     alongside the index. Uses ``IndexFlatIP`` — exact inner-product search, which
     equals cosine similarity for unit-normalised vectors.
+
+    The scheduler writes the index and the API reads it, from two processes
+    sharing one directory. Files are therefore replaced atomically, and a reader
+    reloads as soon as the sidecar on disk changes.
     """
 
     def __init__(self, config: Settings | None = None) -> None:
@@ -184,25 +193,47 @@ class FaissVectorStore:
         base = Path(self._settings.VECTOR_STORE_PATH)
         self._index_path = base / f"{self._settings.VECTOR_COLLECTION}.faiss"
         self._sidecar_path = base / f"{self._settings.VECTOR_COLLECTION}.json"
+        #: Identity of the sidecar file this process last loaded or wrote.
+        self._stamp: tuple[int, int] | None = None
+
+    def _disk_stamp(self) -> tuple[int, int] | None:
+        try:
+            stat = self._sidecar_path.stat()
+        except FileNotFoundError:
+            return None
+        return stat.st_mtime_ns, stat.st_size
 
     def _ensure_index(self) -> Any:
-        if self._index is not None:
+        stamp = self._disk_stamp()
+        if self._index is not None and stamp == self._stamp:
             return self._index
         with self._lock:
-            if self._index is not None:
+            if self._index is not None and stamp == self._stamp:
                 return self._index
 
             import faiss
 
             self._index_path.parent.mkdir(parents=True, exist_ok=True)
-            if self._index_path.exists() and self._sidecar_path.exists():
-                self._index = faiss.read_index(str(self._index_path))
+            if stamp is not None and self._index_path.exists():
+                index = faiss.read_index(str(self._index_path))
                 sidecar = json.loads(self._sidecar_path.read_text(encoding="utf-8"))
-                self._ids = [int(i) for i in sidecar.get("ids", [])]
+                ids = [int(i) for i in sidecar.get("ids", [])]
+                if index.ntotal != len(ids) and self._index is not None:
+                    # Caught the other process between its two file swaps. Keep
+                    # the previous index for now; the stamp still differs, so
+                    # the next call looks again.
+                    return self._index
+                if index.ntotal != len(ids):
+                    logger.warning("vector_store.inconsistent", vectors=index.ntotal, ids=len(ids))
+                    index = faiss.IndexFlatIP(self._settings.EMBEDDING_DIMENSIONS)
+                    ids = []
+                self._index = index
+                self._ids = ids
                 self._metadata = {
                     int(k): v for k, v in (sidecar.get("metadata") or {}).items()
                 }
-            else:
+                self._stamp = stamp
+            elif self._index is None:
                 self._index = faiss.IndexFlatIP(self._settings.EMBEDDING_DIMENSIONS)
                 self._ids = []
                 self._metadata = {}
@@ -212,11 +243,18 @@ class FaissVectorStore:
     def _persist(self) -> None:
         import faiss
 
-        faiss.write_index(self._index, str(self._index_path))
-        self._sidecar_path.write_text(
+        self._index_path.parent.mkdir(parents=True, exist_ok=True)
+        new_index = self._index_path.with_suffix(".faiss.tmp")
+        new_sidecar = self._sidecar_path.with_suffix(".json.tmp")
+        faiss.write_index(self._index, str(new_index))
+        new_sidecar.write_text(
             json.dumps({"ids": self._ids, "metadata": self._metadata}, ensure_ascii=False),
             encoding="utf-8",
         )
+        # The sidecar goes last: its change is what tells readers to reload.
+        os.replace(new_index, self._index_path)
+        os.replace(new_sidecar, self._sidecar_path)
+        self._stamp = self._disk_stamp()
 
     def upsert(
         self, course_ids: list[int], vectors: "np.ndarray", metadata: list[dict[str, Any]]
@@ -314,21 +352,25 @@ class FaissVectorStore:
     ) -> list[VectorMatch]:
         import numpy as np
 
-        self._ensure_index()
-        if not self._ids:
+        # Taken together under the lock, so a reload in another thread cannot
+        # pair one index with another's ids.
+        with self._lock:
+            index = self._ensure_index()
+            ids, metadata = self._ids, self._metadata
+        if not ids:
             return []
 
         query = np.ascontiguousarray(vector.reshape(1, -1), dtype=np.float32)
         # Over-fetch when filtering, since filtering happens after the search.
-        fetch = min(len(self._ids), top_k * 4 if where else top_k)
-        scores, indices = self._index.search(query, fetch)
+        fetch = min(len(ids), top_k * 4 if where else top_k)
+        scores, indices = index.search(query, fetch)
 
         matches: list[VectorMatch] = []
         for score, position in zip(scores[0], indices[0], strict=False):
-            if position < 0 or position >= len(self._ids):
+            if position < 0 or position >= len(ids):
                 continue
-            course_id = self._ids[position]
-            meta = self._metadata.get(course_id, {})
+            course_id = ids[position]
+            meta = metadata.get(course_id, {})
             if where and not _matches_filter(meta, where):
                 continue
             matches.append(
@@ -345,6 +387,10 @@ class FaissVectorStore:
     def count(self) -> int:
         self._ensure_index()
         return len(self._ids)
+
+    def ids(self) -> set[int]:
+        self._ensure_index()
+        return set(self._ids)
 
     def reset(self) -> None:
         import faiss
@@ -412,9 +458,9 @@ def get_vector_store(config: Settings | None = None) -> VectorStore:
         if _store is None:
             cfg = config or default_settings
             _store = (
-                FaissVectorStore(cfg)
-                if cfg.VECTOR_BACKEND == "faiss"
-                else ChromaVectorStore(cfg)
+                ChromaVectorStore(cfg)
+                if cfg.VECTOR_BACKEND == "chroma"
+                else FaissVectorStore(cfg)
             )
         return _store
 

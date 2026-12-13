@@ -25,19 +25,31 @@ from decimal import Decimal
 from typing import Any
 
 from common.enums import (
+    CertificateImportance,
     CourseStatus,
     DeliveryMode,
     DeliveryPreference,
     DifficultyLevel,
-    OutcomeType,
+    InterestArea,
     difficulty_rank,
-    weekly_hours,
 )
 from catalog.models import Course
-from engine.nlp.persian import normalize
+from engine.recommender.curriculum import (
+    LANGUAGES,
+    SKILL_INTERESTS,
+    SKILLS,
+    ancestors,
+    any_term,
+    cefr_rung,
+    is_course_product,
+    is_for_minors,
+    match_key,
+    neighbours,
+    published_requirements,
+    skills_taught,
+)
 from engine.recommender.profile import UserProfile
 from engine.recommender.taxonomy import (
-    CERTIFICATE_SENSITIVE_OUTCOMES,
     INTEREST_KEYWORDS,
     NON_SUBJECT_CATEGORY_NAMES,
     category_names_for_interests,
@@ -59,10 +71,13 @@ REASON_INTEREST_MATCH = "interest_match"
 REASON_NO_PREREQUISITES = "no_prerequisites"
 REASON_DELIVERY_MATCH = "delivery_match"
 REASON_CERTIFICATE = "certificate_offered"
-REASON_CAREER_RELEVANT = "career_relevant"
+REASON_NO_CERTIFICATE = "certificate_missing"
 REASON_POPULAR = "popular_choice"
 REASON_ON_SALE = "on_sale"
 REASON_TIME_FIT = "time_fit"
+REASON_WANTED_SKILL = "wanted_skill"
+REASON_GOOD_START = "good_start"
+REASON_NEEDS_FOUNDATION = "needs_foundation"
 
 
 @dataclass(slots=True)
@@ -131,6 +146,15 @@ def passes_hard_filters(
         return FilterVerdict(False, "admin_hidden")
     if course.deleted_at is not None:
         return FilterVerdict(False, "deleted")
+    # The shop sells books and consultation deposits next to courses.
+    if not is_course_product(course.title_fa):
+        return FilterVerdict(False, "not_a_course")
+    # Only a title that says so counts; a silent page is never excluded.
+    if is_for_minors(course.title_fa) and not profile.for_minor:
+        return FilterVerdict(False, "for_minors")
+    taught = skills_taught(course.title_fa)
+    if taught and taught <= set(profile.known_skills):
+        return FilterVerdict(False, "already_known")
 
     if enforce_budget and profile.budget_ceiling_toman is not None:
         price = course.effective_price
@@ -226,72 +250,156 @@ def score_interest_match(
     too coarse to separate related subjects — «کامپیوتر و ICT» covers programming,
     networking and security alike.
     """
-    if not profile.interests:
+    if not profile.names_a_subject:
         return NEUTRAL, None
 
-    haystack = normalize(
-        " ".join(
-            filter(
-                None,
-                [
-                    course.title_fa,
-                    course.summary or "",
-                    " ".join(course.keywords or []),
-                    " ".join(skill.name_fa for skill in course.skills.all()),
-                ],
-            )
-        ),
-        keep_newlines=False,
-    )
-    course_category_names = {
-        normalize(c.name_fa, keep_newlines=False)
+    taught = skills_taught(course.title_fa)
+    wanted = [skill for skill in profile.wanted_skills if skill in taught]
+    if wanted:
+        # The visitor named this very subject in their own words.
+        return 1.0, Reason(REASON_WANTED_SKILL, "positive", 1.0, {"skill_ids": wanted})
+    if taught & neighbours(profile.wanted_skills):
+        # On the same track as what they named.
+        return 0.75, Reason(
+            REASON_INTEREST_MATCH,
+            "positive",
+            0.75,
+            {"interests": [i.value for i in profile.interests]},
+        )
+    if not profile.broad_interests:
+        return 0.2, None
+
+    title = match_key(course.title_fa)
+    body = course_text_key(course)
+    categories = {
+        match_key(c.name_fa)
         for c in course.categories.all()
         if c.name_fa not in NON_SUBJECT_CATEGORY_NAMES
     }
 
     matched: list[str] = []
     hit_count = 0
-    for interest in profile.interests:
-        keywords = INTEREST_KEYWORDS.get(interest, ())
-        hits = sum(1 for kw in keywords if normalize(kw, keep_newlines=False) in haystack)
-        category_hit = bool(
-            category_names_for_interests([interest])
-            & {normalize(n, keep_newlines=False) for n in course_category_names}
+    for interest in profile.broad_interests:
+        if interest is InterestArea.FOREIGN_LANGUAGES and profile.languages:
+            # They named a language, so courses of another one do not match.
+            if any(any_term(title, LANGUAGES[name]) for name in profile.languages):
+                matched.append(interest.value)
+                hit_count += 6
+            continue
+        # What the title says the course teaches is the strongest evidence, the
+        # site's own category next, and a passing mention in the text last.
+        points = 3 * sum(1 for skill in taught if interest in SKILL_INTERESTS.get(skill, ()))
+        terms = INTEREST_KEYWORDS.get(interest, ())
+        points += 2 * any_term(title, terms)
+        points += 2 * bool(
+            {match_key(n) for n in category_names_for_interests([interest])} & categories
         )
-        if hits or category_hit:
+        points += sum(1 for term in terms if any_term(body, (term,)))
+        if points:
             matched.append(interest.value)
-            hit_count += hits + (2 if category_hit else 0)
+            hit_count += points
 
     if not matched:
         # An explicit topical miss, unlike missing data — this is real evidence
         # the course is off-target, so it scores below neutral.
         return 0.2, None
 
+    if hit_count == 1:
+        # One passing mention is not grounds to tell someone a course matches
+        # their interests.
+        return 0.35, None
+
     # Saturating curve: the first couple of matches matter most.
-    strength = min(1.0, 0.55 + 0.15 * hit_count)
+    strength = min(1.0, 0.40 + 0.10 * hit_count)
     return strength, Reason(
         REASON_INTEREST_MATCH, "positive", strength, {"interests": matched}
     )
 
 
+def course_text_key(course: Course) -> str:
+    """The course's descriptive text, folded once and cached on the instance.
+
+    Both the interest rule and the content score read it, for every candidate of
+    every request, and folding is the expensive part.
+    """
+    cached = getattr(course, "_text_key", None)
+    if cached is None:
+        cached = match_key(
+            " ".join(
+                filter(
+                    None,
+                    [
+                        course.title_fa,
+                        course.summary or "",
+                        " ".join(course.keywords or []),
+                        " ".join(getattr(course, "learning_objectives", None) or []),
+                        " ".join(skill.name_fa for skill in course.skills.all()),
+                    ],
+                )
+            )
+        )
+        try:
+            course._text_key = cached
+        except AttributeError:  # A slotted stand-in in tests.
+            pass
+    return cached
+
+
 def score_prerequisite_fit(
     course: Course, profile: UserProfile
 ) -> tuple[float, Reason | None]:
-    """Reward courses that explicitly require no background, for novices.
+    """Score whether the student is ready for the course.
 
-    Only the explicit ``False`` is rewarded. ``None`` means the page is silent,
-    which is not a promise the platform should make on the institute's behalf.
+    Uses the skill graph together with the published prerequisites. A course on
+    top of foundations the student lacks is held back for a novice, and the
+    course those foundations live in is put forward instead. A course the graph
+    does not know is scored on the page's explicit statement alone.
     """
-    if course.has_prerequisites is None:
-        return NEUTRAL, None
+    if profile.current_level not in (DifficultyLevel.NONE, DifficultyLevel.BEGINNER):
+        if course.has_prerequisites is None:
+            return NEUTRAL, None
+        return (0.6, None) if course.has_prerequisites is False else (0.55, None)
 
-    novice = profile.current_level in (DifficultyLevel.NONE, DifficultyLevel.BEGINNER)
+    if "تعیین سطح" in course.title_fa and profile.current_level == DifficultyLevel.NONE:
+        # Nothing to place yet: someone starting from zero starts at A1.
+        return 0.1, None
+    rung = cefr_rung(course.title_fa)
+    if rung is not None and profile.current_level == DifficultyLevel.NONE:
+        level, part = rung
+        if level == "A1" and part <= 1:
+            return 1.0, Reason(REASON_GOOD_START, "positive", 1.0)
+        return max(0.0, 0.35 - 0.05 * part) if level == "A1" else 0.0, Reason(
+            REASON_NEEDS_FOUNDATION, "negative", 0.0, {"skills_fa": "سطح‌های پایین‌تر این زبان"}
+        )
+
+    taught = skills_taught(course.title_fa)
+    known = set(profile.known_skills)
+    for skill_id in profile.known_skills:
+        known |= ancestors(skill_id)
+
+    needs = {need for skill in taught for need in SKILLS[skill].needs}
+    for group in published_requirements(course):
+        options = {s for s in group if not any(t in ancestors(s) for t in taught)}
+        if options and not options & known:
+            needs.add(min(options))
+    # Everyday foundations (level "none") are not worth warning about.
+    unmet = sorted(
+        need for need in needs - known - taught if SKILLS[need].level != DifficultyLevel.NONE
+    )
+    if unmet:
+        depth = len({a for need in unmet for a in (need, *ancestors(need))} - known)
+        return max(0.0, 0.3 - 0.1 * (depth - 1)), Reason(
+            REASON_NEEDS_FOUNDATION,
+            "negative",
+            0.0,
+            {"skills_fa": "، ".join(SKILLS[need].name_fa for need in unmet[:3])},
+        )
     if course.has_prerequisites is False:
-        if novice:
-            return 1.0, Reason(REASON_NO_PREREQUISITES, "positive", 1.0)
-        return 0.6, None
-    # Prerequisites exist: a concern for a novice, unremarkable otherwise.
-    return (0.25, None) if novice else (0.55, None)
+        return 1.0, Reason(REASON_NO_PREREQUISITES, "positive", 1.0)
+    if taught and any(taught & set(SKILLS[other].needs) for other in SKILLS):
+        # Other subjects build on this one, and it needs nothing first.
+        return 1.0, Reason(REASON_GOOD_START, "positive", 1.0)
+    return NEUTRAL, None
 
 
 def score_delivery_fit(
@@ -333,10 +441,10 @@ def score_time_fit(course: Course, profile: UserProfile) -> tuple[float, Reason 
     penalising on it would eliminate the catalogue on absent data, so a boost is
     given only where a real duration exists and genuinely fits.
     """
-    if profile.weekly_time is None or course.duration_hours is None:
+    weekly_capacity = profile.weekly_hours
+    if weekly_capacity is None or course.duration_hours is None:
         return NEUTRAL, None
 
-    weekly_capacity = weekly_hours(profile.weekly_time)
     weeks = course.duration_weeks
     if weeks and weeks > 0:
         required_weekly = course.duration_hours / weeks
@@ -358,28 +466,34 @@ def score_time_fit(course: Course, profile: UserProfile) -> tuple[float, Reason 
     return 0.3, None
 
 
-def score_outcome_fit(course: Course, profile: UserProfile) -> tuple[float, Reason | None]:
-    """Score alignment with the user's intended outcome.
+def score_certificate_fit(course: Course, profile: UserProfile) -> tuple[float, Reason | None]:
+    """Score alignment with how much a recognised certificate matters to the user.
 
-    A recognised certificate is genuinely decisive for employment, immigration
-    and further study, so it is rewarded for those users specifically rather than
-    being treated as universally good.
+    Asked directly (`certificate_importance`) rather than inferred from a
+    career goal: the previous version guessed at this from a separate
+    "final outcome" question whose options ("مهاجرت", "راه‌اندازی کسب‌وکار",
+    ...) mostly duplicated the "goal" question, and only ever mattered for
+    this one certificate signal. A direct answer is both clearer for the
+    user and a more reliable input than the guess it replaced.
     """
-    if not profile.outcomes:
+    if profile.certificate_importance is None or profile.certificate_importance == (
+        CertificateImportance.NOT_IMPORTANT
+    ):
         return NEUTRAL, None
 
-    wants_certificate = bool(set(profile.outcomes) & CERTIFICATE_SENSITIVE_OUTCOMES)
-    if wants_certificate and course.provides_certificate:
+    if course.provides_certificate:
         return 1.0, Reason(
             REASON_CERTIFICATE,
             "positive",
             1.0,
             {"certificate": course.certificate_name},
         )
-    if OutcomeType.UPSKILLING in profile.outcomes:
-        return 0.7, None
-    if profile.is_career_oriented and course.provides_certificate:
-        return 0.8, Reason(REASON_CAREER_RELEVANT, "positive", 0.8)
+
+    if profile.certificate_importance == CertificateImportance.ESSENTIAL:
+        # An explicit miss is real evidence, unlike missing data elsewhere.
+        return 0.0, Reason(REASON_NO_CERTIFICATE, "negative", 0.0)
+
+    # "Nice to have" without one is a real gap, but not disqualifying.
     return NEUTRAL, None
 
 
@@ -392,7 +506,7 @@ RULE_WEIGHTS: dict[str, float] = {
     "interest": 0.30,
     "level": 0.20,
     "budget": 0.20,
-    "outcome": 0.12,
+    "certificate": 0.12,
     "prerequisite": 0.08,
     "delivery": 0.06,
     "time": 0.04,
@@ -410,7 +524,7 @@ def score_rules(course: Course, profile: UserProfile) -> RuleOutcome:
         ("interest", score_interest_match),
         ("level", score_level_fit),
         ("budget", score_budget_fit),
-        ("outcome", score_outcome_fit),
+        ("certificate", score_certificate_fit),
         ("prerequisite", score_prerequisite_fit),
         ("delivery", score_delivery_fit),
         ("time", score_time_fit),

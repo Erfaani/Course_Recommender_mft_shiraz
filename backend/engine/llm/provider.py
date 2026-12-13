@@ -107,10 +107,13 @@ REASON_TEMPLATES_FA: dict[str, str] = {
     "budget_comfortable": "با فاصله‌ای مناسب در بودجه شما قرار می‌گیرد.",
     "budget_over": "قیمت این دوره از بودجه اعلامی شما بیشتر است.",
     "interest_match": "با حوزه‌های مورد علاقه شما همخوانی دارد.",
+    "wanted_skill": "همان چیزی است که خودتان نوشته‌اید.",
+    "good_start": "نقطه شروع خوبی است و دوره‌های دیگر این حوزه روی آن بنا می‌شوند.",
+    "needs_foundation": "بهتر است پیش از آن {skills_fa} را بلد باشید.",
     "no_prerequisites": "پیش‌نیاز خاصی ندارد و از پایه شروع می‌شود.",
     "delivery_match": "شیوه برگزاری آن با درخواست شما هم‌خوانی دارد.",
     "certificate_offered": "گواهی پایان دوره ارائه می‌دهد که برای هدف شما اهمیت دارد.",
-    "career_relevant": "با هدف شغلی شما همخوانی دارد.",
+    "certificate_missing": "این دوره گواهی پایان ارائه نمی‌دهد، در حالی که این موضوع برایتان مهم است.",
     "popular_choice": "یکی از پرطرفدارترین دوره‌های این حوزه است.",
     "on_sale": "در حال حاضر {discount_percent} درصد تخفیف دارد.",
     "time_fit": "با زمان هفتگی که در اختیار دارید سازگار است.",
@@ -196,7 +199,9 @@ class LocalTemplateProvider(LLMProvider):
         summary = None
         if request.match_percent:
             percent = to_persian_digits(str(request.match_percent))
-            summary = f"این دوره {percent}٪ با پاسخ‌های شما هم‌خوانی دارد."
+            # A relative score within this result list, not a probability, so
+            # it is not worded as a percentage of fit.
+            summary = f"امتیاز تناسب این دوره در میان پیشنهادهای شما {percent} از ۱۰۰ است."
 
         return ExplanationResult(bullets=bullets, summary=summary, source=self.name)
 

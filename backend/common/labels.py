@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from common.enums import (
     BudgetBand,
+    CertificateImportance,
     CourseFormat,
     CourseStatus,
     DeliveryMode,
@@ -18,7 +19,6 @@ from common.enums import (
     DifficultyLevel,
     GoalType,
     InterestArea,
-    OutcomeType,
     WeeklyTimeBand,
 )
 
@@ -35,6 +35,8 @@ INTEREST_LABELS_FA: dict[str, str] = {
     InterestArea.FILMMAKING: "فیلم‌سازی",
     InterestArea.PHOTOGRAPHY: "عکاسی",
     InterestArea.ART: "هنر",
+    InterestArea.BUSINESS: "مدیریت و کسب‌وکار",
+    InterestArea.FASHION: "طراحی لباس و دوخت",
 }
 
 DIFFICULTY_LABELS_FA: dict[str, str] = {
@@ -68,18 +70,16 @@ GOAL_LABELS_FA: dict[str, str] = {
     GoalType.PERSONAL_INTEREST: "علاقه شخصی",
 }
 
-OUTCOME_LABELS_FA: dict[str, str] = {
-    OutcomeType.EMPLOYMENT: "استخدام",
-    OutcomeType.FREELANCING: "فریلنسری",
-    OutcomeType.IMMIGRATION: "مهاجرت",
-    OutcomeType.FURTHER_STUDY: "ادامه تحصیل",
-    OutcomeType.START_BUSINESS: "راه‌اندازی کسب‌وکار",
-    OutcomeType.UPSKILLING: "افزایش مهارت",
+CERTIFICATE_IMPORTANCE_LABELS_FA: dict[str, str] = {
+    CertificateImportance.ESSENTIAL: "حتماً باید گواهی داشته باشد",
+    CertificateImportance.NICE_TO_HAVE: "تا حدی مهم است",
+    CertificateImportance.NOT_IMPORTANT: "مهم نیست",
 }
 
 BUDGET_LABELS_FA: dict[str, str] = {
-    BudgetBand.UNDER_5M: "کمتر از ۵ میلیون تومان",
-    BudgetBand.FROM_5M_TO_10M: "۵ تا ۱۰ میلیون تومان",
+    BudgetBand.UNDER_3M: "کمتر از ۳ میلیون تومان",
+    BudgetBand.FROM_3M_TO_6M: "۳ تا ۶ میلیون تومان",
+    BudgetBand.FROM_6M_TO_10M: "۶ تا ۱۰ میلیون تومان",
     BudgetBand.FROM_10M_TO_20M: "۱۰ تا ۲۰ میلیون تومان",
     BudgetBand.UNLIMITED: "محدودیتی ندارم",
 }
@@ -114,7 +114,7 @@ ALL_LABELS: dict[str, dict[str, str]] = {
     "delivery_mode": DELIVERY_MODE_LABELS_FA,
     "delivery_preference": DELIVERY_PREFERENCE_LABELS_FA,
     "goal": GOAL_LABELS_FA,
-    "outcome": OUTCOME_LABELS_FA,
+    "certificate_importance": CERTIFICATE_IMPORTANCE_LABELS_FA,
     "budget": BUDGET_LABELS_FA,
     "weekly_time": WEEKLY_TIME_LABELS_FA,
     "course_format": COURSE_FORMAT_LABELS_FA,

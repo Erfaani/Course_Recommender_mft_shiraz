@@ -30,7 +30,31 @@ ENVIRONMENT = env.str("ENVIRONMENT", default="local")
 DEBUG = ENVIRONMENT == "local"
 SECRET_KEY = env.str("SECRET_KEY", default="dev-secret-key-not-for-production")
 
-ALLOWED_HOSTS = ["*"]  # Fronted by nginx in every deployment; see deploy/nginx/nginx.conf.
+# Public host names come from the environment. The internal names are always
+# accepted: the container health check calls `localhost` and the Next.js server
+# calls `api`, and neither is reachable from outside the stack.
+_public_hosts = env.list("ALLOWED_HOSTS", default=[])
+ALLOWED_HOSTS = ["*"] if DEBUG and not _public_hosts else [
+    *_public_hosts, "localhost", "127.0.0.1", "api",
+]
+
+# ---------------------------------------------------------- transport security
+
+# Turn off only for a first start over plain HTTP, before a certificate exists.
+HTTPS_ENABLED = env.bool("HTTPS_ENABLED", default=not DEBUG)
+SESSION_COOKIE_SECURE = HTTPS_ENABLED
+CSRF_COOKIE_SECURE = HTTPS_ENABLED
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+X_FRAME_OPTIONS = "DENY"
+if not DEBUG:
+    # nginx overwrites this header on every request, so it can be trusted. The
+    # HTTP to HTTPS redirect and HSTS also live in nginx, which serves the
+    # frontend as well.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # ----------------------------------------------------------------- applications
 
@@ -104,6 +128,9 @@ DATABASES = {
         # DB_MAX_OVERFLOW — Django/psycopg reuse one connection per worker
         # thread for this long rather than pooling a set.
         "CONN_MAX_AGE": env.int("DB_CONN_MAX_AGE", default=600),
+        # A connection kept across a database restart would otherwise fail the
+        # first request that reuses it.
+        "CONN_HEALTH_CHECKS": True,
     }
 }
 
@@ -128,7 +155,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 # ----------------------------------------------------------------------- i18n
 
-LANGUAGE_CODE = "fa"
+LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Asia/Tehran"
 USE_I18N = True
 USE_TZ = True
@@ -146,6 +173,7 @@ STORAGES = {
 
 CORS_ALLOWED_ORIGINS = env.list("CORS_ORIGINS", default=["http://localhost:3000"])
 CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
 CORS_EXPOSE_HEADERS = ["X-Session-Id", "X-Request-Id"]
 # Exposing a header only lets the browser *read* it off a response; sending one
 # needs it allowed as well, and `X-Session-Id` rides on every non-anonymous
@@ -172,6 +200,19 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "common.exceptions.exception_handler",
     "DEFAULT_RENDERER_CLASSES": ("rest_framework.renderers.JSONRenderer",),
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Applies only to views that set `throttle_scope`. The limits are per IP
+    # address and deliberately not tight: a classroom, or a mobile carrier's
+    # customers, share one address. nginx applies its own limit in front.
+    "DEFAULT_THROTTLE_CLASSES": ("common.throttling.ScopedThrottle",),
+    "DEFAULT_THROTTLE_RATES": {
+        "recommend": env.str("THROTTLE_RECOMMEND", default="30/min"),
+        "write": env.str("THROTTLE_WRITE", default="240/min"),
+        "auth": env.str("THROTTLE_AUTH", default="20/min"),
+    },
+    # How many proxies in front of Django append to X-Forwarded-For. With one
+    # (nginx), the last entry is the real client and earlier ones are whatever
+    # the client chose to send. Zero ignores the header.
+    "NUM_PROXIES": env.int("TRUSTED_PROXY_COUNT", default=0 if DEBUG else 1),
 }
 
 # Interactive OpenAPI schema/Swagger UI at /api/v1/docs — replaces FastAPI's
@@ -218,14 +259,22 @@ EMBEDDING_MODEL = env.str(
 EMBEDDING_DIMENSIONS = env.int("EMBEDDING_DIMENSIONS", default=384)
 EMBEDDING_BATCH_SIZE = env.int("EMBEDDING_BATCH_SIZE", default=16)
 EMBEDDING_DEVICE = env.str("EMBEDDING_DEVICE", default="cpu")
-MODEL_CACHE_DIR = env.str("MODEL_CACHE_DIR", default=str(BASE_DIR / ".model_cache"))
+# Relative paths are taken from `backend/`, not from wherever the command was
+# started; otherwise each working directory would grow its own index and model.
+MODEL_CACHE_DIR = str(BASE_DIR / env.str("MODEL_CACHE_DIR", default=".model_cache"))
 HF_OFFLINE = env.bool("HF_OFFLINE", default=False)
 if HF_OFFLINE:
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
-VECTOR_BACKEND = env.str("VECTOR_BACKEND", default="chroma")
-VECTOR_STORE_PATH = env.str("VECTOR_STORE_PATH", default=str(BASE_DIR / ".vector_store"))
+# Caps the CPU threads one embedding may use; 0 leaves it to PyTorch, which
+# takes every core.
+EMBEDDING_THREADS = env.int("EMBEDDING_THREADS", default=0)
+
+# FAISS is a single library; `chroma` also works but must be installed
+# separately (requirements-chroma.txt) and needs far more memory.
+VECTOR_BACKEND = env.str("VECTOR_BACKEND", default="faiss")
+VECTOR_STORE_PATH = str(BASE_DIR / env.str("VECTOR_STORE_PATH", default=".vector_store"))
 VECTOR_COLLECTION = env.str("VECTOR_COLLECTION", default="courses")
 
 # ---------------------------------------------------------- recommendation
@@ -254,7 +303,21 @@ LLM_FALLBACK_TO_LOCAL = env.bool("LLM_FALLBACK_TO_LOCAL", default=True)
 
 # ----------------------------------------------------------- redis / caching
 
+# Holds only throttle counters. Local development needs no Redis.
 REDIS_URL = env.str("REDIS_URL", default="redis://localhost:6379/0")
+CACHE_BACKEND = env.str("CACHE_BACKEND", default="memory" if DEBUG else "redis")
+CACHES = {
+    "default": (
+        {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+            "KEY_PREFIX": "mft",
+            "OPTIONS": {"socket_connect_timeout": 1, "socket_timeout": 1},
+        }
+        if CACHE_BACKEND == "redis"
+        else {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
+    )
+}
 
 # ------------------------------------------------------------------- logging
 
@@ -290,6 +353,11 @@ FIRST_ADMIN_EMAIL = env.str("FIRST_ADMIN_EMAIL", default="admin@mftshiraz.ir")
 FIRST_ADMIN_PASSWORD = env.str("FIRST_ADMIN_PASSWORD", default="change-me-in-dev")
 
 
+def _is_placeholder(value: str, development_default: str) -> bool:
+    """Whether a secret was left at its default or at the template's CHANGE_ME."""
+    return value == development_default or value.upper().startswith("CHANGE_ME")
+
+
 def validate_runtime() -> None:
     """Fail-fast checks, called from `config/wsgi.py` and `config/asgi.py`.
 
@@ -305,9 +373,13 @@ def validate_runtime() -> None:
             f"rule={WEIGHT_RULE}, popularity={WEIGHT_POPULARITY})"
         )
     if ENVIRONMENT == "production":
-        if SECRET_KEY == "dev-secret-key-not-for-production":
-            raise RuntimeError("SECRET_KEY must be set to a real value in production")
-        if FIRST_ADMIN_PASSWORD == "change-me-in-dev":
+        if _is_placeholder(SECRET_KEY, "dev-secret-key-not-for-production") or len(SECRET_KEY) < 32:
+            raise RuntimeError("SECRET_KEY must be a random value of at least 32 characters in production")
+        if _is_placeholder(FIRST_ADMIN_PASSWORD, "change-me-in-dev"):
             raise RuntimeError("FIRST_ADMIN_PASSWORD must be set to a real value in production")
+        if _is_placeholder(DATABASES["default"]["PASSWORD"], ""):
+            raise RuntimeError("POSTGRES_PASSWORD must be set to a real value in production")
+        if not _public_hosts or "*" in _public_hosts:
+            raise RuntimeError("ALLOWED_HOSTS must list the public host name(s) in production")
         if LLM_PROVIDER != "local" and not LLM_API_KEY:
             raise RuntimeError(f"LLM_API_KEY is required when LLM_PROVIDER={LLM_PROVIDER!r}")

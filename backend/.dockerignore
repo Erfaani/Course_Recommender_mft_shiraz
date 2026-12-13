@@ -1,0 +1,22 @@
+# Keep the build context small and free of local state.
+.venv*/
+venv*/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Rebuilt inside the image or kept in volumes.
+.model_cache/
+.vector_store/
+staticfiles/
+
+# Never part of an image.
+.env
+.env.*
+tests/
+*.log

@@ -8,9 +8,12 @@ the wizard is usable with no account and no cookie.
 
 from __future__ import annotations
 
+import ipaddress
 import uuid
 
 from django.contrib.auth.models import AnonymousUser
+
+from rest_framework.throttling import BaseThrottle
 
 from accounts.models import UserSession
 
@@ -44,15 +47,13 @@ def resolve_session(request) -> UserSession:
 
 
 def _client_ip(request) -> str | None:
-    """Best-effort client IP, honouring a single reverse-proxy hop.
+    """Client address, trusting only as many proxy hops as are configured.
 
-    Only the first `X-Forwarded-For` entry is used, and only because nginx
-    sets it in this deployment; a client-supplied header is otherwise
-    untrustworthy.
+    Same rule the throttles use (`NUM_PROXIES`): nginx appends the real address
+    last, so any earlier `X-Forwarded-For` entry is whatever the client sent.
     """
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        candidate = forwarded.split(",")[0].strip()
-        if candidate:
-            return candidate
-    return request.META.get("REMOTE_ADDR")
+    candidate = BaseThrottle().get_ident(request)
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except (TypeError, ValueError):
+        return request.META.get("REMOTE_ADDR")

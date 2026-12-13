@@ -1,0 +1,5 @@
+# Local development and CI: production dependencies plus the test tools.
+-r requirements.txt
+
+pytest==8.*
+pytest-django==4.*

@@ -32,8 +32,13 @@ concurrently with itself, which would race on the same course rows.
 
 from __future__ import annotations
 
+import os
 import signal
+import subprocess
+import sys
+from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import structlog
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -59,7 +64,26 @@ SYNC_LOG_RETENTION_DAYS = 180
 STALE_RUN_TIMEOUT_MINUTES = 120
 
 
-def job_sync() -> None:
+def _index_in_subprocess() -> int:
+    """Refresh the index in a process that exits when it is done.
+
+    Embedding loads PyTorch and the language model, and Python does not hand
+    that memory back. The scheduler runs for months and embeds for a minute a
+    day, so it borrows the memory instead of keeping it.
+    """
+    subprocess.run(
+        [sys.executable, str(settings.BASE_DIR / "manage.py"), "reindex"], check=True, timeout=3600
+    )
+    return 0
+
+
+def _index_here() -> int:
+    from sync.indexing import index_courses
+
+    return index_courses()
+
+
+def job_sync(index: Callable[[], int] = _index_here) -> None:
     """Incremental catalogue synchronisation, followed by an index refresh.
 
     Indexing runs in the same job rather than on its own schedule so newly
@@ -67,7 +91,6 @@ def job_sync() -> None:
     database but absent from the vector index is invisible to semantic
     retrieval.
     """
-    from sync.indexing import index_courses
     from sync.synchronizer import CourseSynchronizer
 
     logger.info("scheduler.sync.start")
@@ -87,10 +110,21 @@ def job_sync() -> None:
         # Only re-embed when something actually changed; embedding is the
         # expensive step and an unchanged catalogue needs none.
         if report.changed > 0:
-            embedded = index_courses()
-            logger.info("scheduler.sync.reindexed", embedded=embedded)
+            index()
+            logger.info("scheduler.sync.reindexed")
     except Exception:  # noqa: BLE001 - a failed job must not kill the scheduler
         logger.exception("scheduler.sync.failed")
+
+
+def job_scheduled_sync() -> None:
+    job_sync(index=_index_in_subprocess)
+
+
+def job_scheduled_reindex() -> None:
+    try:
+        _index_in_subprocess()
+    except Exception:  # noqa: BLE001
+        logger.exception("scheduler.reindex.failed")
 
 
 def job_reindex() -> None:
@@ -99,10 +133,8 @@ def job_reindex() -> None:
     A safety net for two cases: a manual metadata edit through the admin UI,
     and a sync that failed after writing courses but before indexing them.
     """
-    from sync.indexing import index_courses
-
     try:
-        embedded = index_courses()
+        embedded = _index_here()
         if embedded:
             logger.info("scheduler.reindex.finished", embedded=embedded)
     except Exception:  # noqa: BLE001
@@ -164,6 +196,17 @@ def job_prune() -> None:
         logger.exception("scheduler.prune.failed")
 
 
+#: Touched every minute; the container health check reads its age.
+HEARTBEAT_FILE = Path(os.environ.get("SCHEDULER_HEARTBEAT_FILE", "/tmp/scheduler-heartbeat"))
+
+
+def job_heartbeat() -> None:
+    try:
+        HEARTBEAT_FILE.touch()
+    except OSError:  # A read-only or missing /tmp must not stop the scheduler.
+        logger.warning("scheduler.heartbeat_failed", path=str(HEARTBEAT_FILE))
+
+
 def build_scheduler() -> BlockingScheduler:
     """Construct the scheduler with every job registered."""
     scheduler = BlockingScheduler(
@@ -181,7 +224,7 @@ def build_scheduler() -> BlockingScheduler:
 
     if settings.SYNC_ENABLED:
         scheduler.add_job(
-            job_sync,
+            job_scheduled_sync,
             CronTrigger.from_crontab(settings.SYNC_SCHEDULE_CRON, timezone="Asia/Tehran"),
             id="sync",
             name="Catalogue synchronisation",
@@ -191,7 +234,7 @@ def build_scheduler() -> BlockingScheduler:
         logger.warning("scheduler.sync.disabled", hint="SYNC_ENABLED is false")
 
     scheduler.add_job(
-        job_reindex,
+        job_scheduled_reindex,
         IntervalTrigger(hours=6),
         id="reindex",
         name="Embedding index refresh",
@@ -209,6 +252,13 @@ def build_scheduler() -> BlockingScheduler:
         CronTrigger(hour=5, minute=0, timezone="Asia/Tehran"),
         id="prune",
         name="Data retention housekeeping",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        job_heartbeat,
+        IntervalTrigger(minutes=1),
+        id="heartbeat",
+        name="Liveness heartbeat",
         replace_existing=True,
     )
     return scheduler
@@ -235,9 +285,12 @@ class Command(BaseCommand):
             if candidate is not None:
                 signal.signal(candidate, _stop)
 
+        job_heartbeat()
         logger.info(
             "scheduler.started",
-            jobs=[{"id": job.id, "next_run": str(job.next_run_time)} for job in scheduler.get_jobs()],
+            # Jobs added before start() have no next_run_time yet (APScheduler
+            # 3.11 raises on the attribute), so the trigger is logged instead.
+            jobs=[{"id": job.id, "trigger": str(job.trigger)} for job in scheduler.get_jobs()],
         )
         # `start()` blocks until `shutdown()` is called from the signal handler.
         scheduler.start()

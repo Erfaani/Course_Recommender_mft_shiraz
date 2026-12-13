@@ -1,0 +1,7 @@
+# Optional: only for VECTOR_BACKEND=chroma. FAISS (the default) needs none of
+# this. ChromaDB adds onnxruntime and a server stack, roughly 300 MB of memory
+# and 400 MB of image for a few hundred vectors, and needs a C++ compiler on
+# Windows.
+-r requirements.txt
+
+chromadb==0.5.*

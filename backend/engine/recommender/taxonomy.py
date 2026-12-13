@@ -1,6 +1,6 @@
 """Mapping between questionnaire interests and the institute's real taxonomy.
 
-The questionnaire offers twelve product-level interest areas. The institute's
+The questionnaire offers fourteen product-level interest areas. The institute's
 WooCommerce categories are a different, flatter set that mixes subject areas with
 delivery formats. This module is the single translation point between the two, so
 that upstream re-categorisation never invalidates stored questionnaire answers.
@@ -11,7 +11,8 @@ integration audit:
 
     بورس و ارز دیجیتال · تولید محتوا · حسابداری · دوره ها ·
     دوره های برگزاره شده · زبان های خارجی · سمینار-همایش-ورکشاپ ·
-    عکاسی و سینما · فن بیان و سخنوری · کامپیوتر و ICT · کوچینگ و مشاوره
+    عکاسی و سینما · فن بیان و سخنوری · کامپیوتر و ICT · کوچینگ و مشاوره ·
+    معماری · هنر و گرافیک · مد و پوشاک · مدیریت کسب و کار · هوش مصنوعی AI
 
 Note that «دوره ها» (266 courses) is a catch-all bucket and «دوره های برگزاره
 شده» (134) holds finished offerings. Neither carries subject meaning, so
@@ -21,24 +22,33 @@ alone.
 
 from __future__ import annotations
 
-from common.enums import GoalType, InterestArea, OutcomeType
+from common.enums import GoalType, InterestArea
 
 #: Interest -> upstream category names that imply it.
 #: Only subject-bearing categories appear; the catch-all buckets are excluded
 #: deliberately, since matching them would make every interest match everything.
 INTEREST_TO_CATEGORY_NAMES: dict[InterestArea, tuple[str, ...]] = {
-    InterestArea.PROGRAMMING: ("کامپیوتر و ICT",),
-    InterestArea.ARTIFICIAL_INTELLIGENCE: ("کامپیوتر و ICT",),
-    InterestArea.WEB_DESIGN: ("کامپیوتر و ICT",),
-    InterestArea.GRAPHIC_DESIGN: ("کامپیوتر و ICT", "تولید محتوا"),
+    # «کامپیوتر و ICT» is absent on purpose. It holds programming, office,
+    # network and design courses together, so counting it as an interest hit told
+    # every visitor that every computer course matched every computer interest.
+    InterestArea.PROGRAMMING: (),
+    InterestArea.ARTIFICIAL_INTELLIGENCE: ("هوش مصنوعی AI",),
+    InterestArea.WEB_DESIGN: (),
+    # «هنر و گرافیک» mixes painting, sewing and graphic software, so keywords
+    # decide between art and graphic design.
+    InterestArea.GRAPHIC_DESIGN: (),
     InterestArea.FOREIGN_LANGUAGES: ("زبان های خارجی",),
     InterestArea.ACCOUNTING: ("حسابداری",),
-    InterestArea.ARCHITECTURE: (),
-    InterestArea.NETWORKING: ("کامپیوتر و ICT",),
-    InterestArea.SECURITY: ("کامپیوتر و ICT",),
-    InterestArea.FILMMAKING: ("عکاسی و سینما", "تولید محتوا"),
-    InterestArea.PHOTOGRAPHY: ("عکاسی و سینما",),
+    InterestArea.ARCHITECTURE: ("معماری",),
+    InterestArea.NETWORKING: (),
+    InterestArea.SECURITY: (),
+    InterestArea.FILMMAKING: (),
+    InterestArea.PHOTOGRAPHY: (),
     InterestArea.ART: (),
+    InterestArea.BUSINESS: (
+        "مدیریت کسب و کار", "فن بیان و سخنوری", "بورس و ارز دیجیتال", "کوچینگ و مشاوره",
+    ),
+    InterestArea.FASHION: ("مد و پوشاک",),
 }
 
 #: Terms that must never appear in an interest vocabulary.
@@ -148,10 +158,22 @@ INTEREST_KEYWORDS: dict[InterestArea, tuple[str, ...]] = {
     ),
     InterestArea.ART: (
         "نقاشی", "هنر", "خطاطی", "خوشنویسی", "سوزن دوزی",
-        "سوزن‌دوزی", "دوخت", "خیاطی", "مانتو دوزی", "صنایع دستی", "سفال",
-        "مجسمه", "موسیقی", "کیف و کفش", "چرم", "طراحی لباس", "الگو و دوخت",
+        "سوزن‌دوزی", "صنایع دستی", "سفال",
+        "مجسمه", "موسیقی", "کیف و کفش", "چرم",
         # Bare "طراحی" deliberately absent: see GENERIC_TERM_DENYLIST. Art
         # courses are identified by their medium instead.
+    ),
+    InterestArea.BUSINESS: (
+        "بازاریابی", "مارکتینگ", "marketing", "فروش", "برند", "تبلیغات",
+        "منابع انسانی", "hrm", "کسب و کار", "mba", "dba", "crm", "مذاکره",
+        "رفتار سازمانی", "فن بیان", "سخنوری", "کوچینگ", "ms project",
+        "کنترل پروژه", "iso 9001", "okr", "بورس", "ارز دیجیتال", "رمز ارز",
+        "سرمایه گذاری", "اینستاگرام",
+    ),
+    InterestArea.FASHION: (
+        "طراحی لباس", "خیاطی", "دوخت", "الگوسازی", "الگو و دوخت", "ضخیم دوزی",
+        "نازکدوزی", "مانتو دوزی", "سوزن دوزی", "لباس شب", "مد و پوشاک",
+        "clo 3d", "marvelous", "مارولس", "اسکیس",
     ),
 }
 
@@ -185,17 +207,6 @@ GOAL_AFFINITY: dict[GoalType, tuple[InterestArea, ...]] = {
         InterestArea.FILMMAKING,
     ),
 }
-
-#: Outcomes that make a recognised certificate materially valuable, so a course
-#: offering one is boosted for these users and the reason is explained.
-CERTIFICATE_SENSITIVE_OUTCOMES: frozenset[OutcomeType] = frozenset(
-    {OutcomeType.EMPLOYMENT, OutcomeType.IMMIGRATION, OutcomeType.FURTHER_STUDY}
-)
-
-#: Outcomes implying a portfolio matters more than a certificate.
-PORTFOLIO_ORIENTED_OUTCOMES: frozenset[OutcomeType] = frozenset(
-    {OutcomeType.FREELANCING, OutcomeType.START_BUSINESS}
-)
 
 #: Categories that carry no subject meaning and must not drive interest matching.
 NON_SUBJECT_CATEGORY_NAMES: frozenset[str] = frozenset(
@@ -287,7 +298,10 @@ def interest_query_text(interests: list[InterestArea], goals: list[GoalType]) ->
         keywords = INTEREST_KEYWORDS.get(interest, ())
         # Take the leading, most representative terms for each interest.
         fragments.extend(keywords[:6])
-    for goal in goals:
+    # A goal only widens the query when the visitor named no subject. Mixing
+    # "find a job" vocabulary into an explicit photography query used to pull in
+    # programming and accounting.
+    for goal in goals if not interests else ():
         for implied in GOAL_AFFINITY.get(goal, ())[:2]:
             fragments.extend(INTEREST_KEYWORDS.get(implied, ())[:3])
     # De-duplicate while preserving order.
