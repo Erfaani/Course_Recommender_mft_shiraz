@@ -131,7 +131,7 @@ Every finding above was addressed. Where it was fixed:
 
 | Finding | Fix |
 |---|---|
-| R1–R7 | `engine/recommender/learning_path.py` (planner over the whole catalogue) and `engine/recommender/curriculum.py` (skill graph, 24 tracks, title classification, published outcomes) |
+| R1–R7 | `engine/recommender/learning_path.py` (planner over the whole catalogue) and `engine/recommender/curriculum.py` (skill graph: 91 skills, 27 tracks, title classification, published outcomes) |
 | M1–M5 | `engine/recommender/rules.py`, `taxonomy.py`, `profile.py`; new interests `business` and `fashion` |
 | M6 | `engine/nlp/freetext.py`, the optional `about_you` question, and the merge in `profile.py` |
 | M7 | The UI shows «امتیاز تناسب» and says it is relative, not a probability |

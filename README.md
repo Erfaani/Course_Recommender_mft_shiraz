@@ -2,11 +2,14 @@
 
 A course recommender for **مجتمع فنی تهران — نمایندگی شیراز** ([mftshiraz.ir](https://mftshiraz.ir)).
 
-Someone lands on the site, answers seven short questions, and gets five courses
-back with a plain-Persian explanation of why each one was picked. Behind that
-there's a sync job that pulls the institute's live catalogue, an NLP pipeline
-that reads Persian course descriptions, and a ranking engine that blends four
-different signals.
+Someone lands on the site, answers seven short questions (or just writes, in
+Persian or English, what they want to learn), and gets five courses back with a
+plain-Persian explanation of why each one was picked, plus a roadmap: which
+course comes first, what each phase is for, and what the institute doesn't
+teach yet. Behind that there's a sync job that pulls the institute's live
+catalogue, an NLP pipeline that reads Persian course descriptions, a ranking
+engine that blends four different signals, and a deterministic planner over a
+skill graph.
 
 The whole thing runs on open-source models. No OpenAI key, no Anthropic key, no
 paid API anywhere in the critical path. Commercial LLM providers are supported
@@ -226,6 +229,39 @@ schedule when the duration is unknown. On a catalogue where 93% of durations are
 missing, a generative model would do exactly that, fluently. Negative reasons show
 up as caveats instead of being quietly dropped.
 
+The figure on each card is a **fit score**, labelled «امتیاز تناسب». It ranks the
+courses in one list against each other; it is not a probability that the course
+will work out, and the UI says so.
+
+### Free text
+
+The last questionnaire step is an optional box, and `/wizard?mode=text` is the
+same box on its own. `engine/nlp/freetext.py` reads it with the existing Persian
+utilities, no model involved: goal, level, subjects wanted and not wanted,
+skills already known, weekly hours, budget, delivery, certificate, language
+level. Ticked answers win over a conflicting figure in the text unless the text
+says it corrects them («بودجه‌ام را اشتباه زدم، در واقع ۱۰ میلیون است»). The
+results page shows what was read, quoting the visitor's own words, so a wrong
+reading is visible and fixable. Markup, e-mail addresses and phone or card
+numbers are stripped before anything is stored.
+
+### Roadmaps
+
+`engine/recommender/learning_path.py` plans one roadmap per interest over a
+curated skill graph (`curriculum.py`): 91 skills with their prerequisites,
+grouped into 27 tracks. Courses are mapped to skills from their titles and published
+prerequisites, then the planner takes the prerequisite closure of the goal,
+skips what the visitor already knows, orders the rest topologically, picks the
+best active course for each skill and groups the steps into phases with an
+objective each. Over-budget steps are flagged, not hidden; alternatives are
+listed; the weekly plan follows the stated hours. Anything the catalogue can't
+cover is reported as a gap. Nothing is invented: every course, duration and
+outcome shown comes from the institute's own pages.
+
+`python manage.py evaluate_engine` scores ranking and roadmaps against 28
+hand-labelled cases. Current figures: precision@5 0.786, recall@5 0.914,
+NDCG@5 0.899, and every roadmap prerequisite in order (29/29).
+
 ---
 
 ## Running it
@@ -252,62 +288,57 @@ versions yet, and you'll spend an afternoon compiling things if you ignore this.
 
 ### Option 1 — Docker
 
+This is the production stack (PostgreSQL, Redis, API, scheduler, Next.js, nginx)
+on your own machine. For a real server, follow [DEPLOYMENT_FA.md](DEPLOYMENT_FA.md).
+
 ```bash
-git clone <repository-url>
-cd mft-shiraz-recommendation-platform
+git clone https://github.com/Erfaani/Course_Recommender_mft_shiraz.git
+cd Course_Recommender_mft_shiraz
 cp .env.example .env
 ```
 
-Open `.env` and set three things. The app refuses to start in production with the
-defaults still in place, which is intentional:
+Open `.env` and set:
 
 ```
-SECRET_KEY=            # python -c "import secrets; print(secrets.token_urlsafe(64))"
+DOMAIN=localhost
+ALLOWED_HOSTS=localhost
+CORS_ORIGINS=http://localhost
+SECRET_KEY=            # python -c "import secrets; print(secrets.token_urlsafe(48))"
 POSTGRES_PASSWORD=     # anything long
 FIRST_ADMIN_PASSWORD=  # your admin password
 ```
 
-Then:
+The API refuses to start in production while any secret still starts with
+`CHANGE_ME`, which is intentional. Then:
 
 ```bash
 docker compose up -d --build
 ```
 
 The first build takes a while — it downloads PyTorch and bakes the embedding
-model into the image so containers never block on a download at startup. Go make
+model into the image, so containers never download anything at runtime. Go make
 tea.
 
-When it's up, the catalogue is still empty. Log in and trigger the first sync:
+When it's up, the catalogue is still empty. Run the first sync; it also builds
+the search index:
 
 ```bash
-TOKEN=$(curl -s -X POST localhost/api/v1/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"admin@mftshiraz.ir","password":"<the password you set>"}' | jq -r .access_token)
-
-curl -X POST localhost/api/v1/admin/sync \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"full": true}'
+docker compose exec scheduler python manage.py sync_courses
 ```
 
-That fetches 266 courses under a deliberate politeness delay, so give it several
-minutes. It's a real institute's production website, not a test fixture. When it
-finishes, build the embedding index:
-
-```bash
-curl -X POST localhost/api/v1/admin/reindex -H "Authorization: Bearer $TOKEN"
-```
-
-Now you have something to look at:
+It fetches the catalogue under a deliberate politeness delay, so give it several
+minutes. It's a real institute's production website, not a test fixture. After
+that the scheduler syncs nightly.
 
 | | |
 |---|---|
 | Web app | http://localhost |
-| API docs | http://localhost/api/v1/docs (local environment only) |
 | Django Admin | http://localhost/django-admin/ |
 | Health check | http://localhost/health |
 
-The Django Admin is supplementary. The Next.js `/admin` dashboard is the one
-staff are meant to use.
+The API docs (`/api/v1/docs`) are served only with `ENVIRONMENT=local`. The
+Django Admin is supplementary; the Next.js `/admin` dashboard is the one staff
+are meant to use.
 
 No VPS? [docs/deployment.md](docs/deployment.md#cpanel-hosting) covers two
 cPanel-compatible shapes.
@@ -315,6 +346,16 @@ cPanel-compatible shapes.
 ### Option 2 — running it locally
 
 More moving parts, but you get hot reload and a debugger.
+
+**On Windows, the short version:** set `ENVIRONMENT=local`,
+`POSTGRES_HOST=localhost`, `POSTGRES_PORT=15432` and
+`CORS_ORIGINS=http://localhost:3100` in `.env`, then double-click `run.bat`. It
+starts the database, migrates, seeds, and runs the backend (port 8000) and the
+frontend (port 3100) in one window; Ctrl+C stops everything. Use
+`.\run.ps1 -BackendPort 8010` if port 8000 is taken. [TUTORIAL-FOR-RUN.md](TUTORIAL-FOR-RUN.md)
+walks through every path step by step.
+
+The long version:
 
 **Database.** On Windows there's a helper that spins up a throwaway cluster on
 port 15432 without touching any PostgreSQL service you already have:
@@ -371,8 +412,7 @@ The dev server proxies `/api` to `localhost:8000`, so there's no CORS setup to d
 
 ```bash
 cd backend
-python manage.py sync_courses    # incremental; several minutes on a cold database
-python manage.py reindex         # build embeddings
+python manage.py sync_courses    # several minutes on a cold database; updates the index too
 ```
 
 Then open http://localhost:3000.
@@ -468,7 +508,8 @@ up to make your local setup faster degrades the site for actual students.
 | Sync history | `GET /api/v1/admin/sync/runs` |
 | Curation queue | `GET /api/v1/admin/courses?needs_curation=true` |
 | Edit course metadata | `PATCH /api/v1/admin/courses/{id}` |
-| Rebuild the index | `POST /api/v1/admin/reindex` |
+| Rebuild the index | `POST /api/v1/admin/reindex`, or `manage.py reindex` (`--force` after a model change) |
+| Back up the database | `./scripts/backup-db.sh` (keeps the newest 14) |
 | Analytics | `GET /api/v1/admin/analytics/insights` |
 | Health | `GET /health` — reports each dependency separately |
 
@@ -493,10 +534,14 @@ cd backend
 python -m pytest tests/ -q
 ```
 
-100 tests, and they run in well under a second because none of them touch a
-database. The recommendation engine under `backend/engine/` has no Django import
-anywhere in it — it's a pure function of `(UserProfile, list[Course])` — so the
-tests feed it plain duck-typed Python objects.
+About 150 tests, in a few seconds. The recommendation engine under
+`backend/engine/` has no Django import anywhere in it — it's a pure function of
+`(UserProfile, list[Course])` — so most tests feed it plain duck-typed Python
+objects and need no database. `tests/test_api.py` is the exception: it drives
+the API end to end (questionnaire only, text only, both, too little input, a
+missing prerequisite, no suitable course, limited weekly time) against a
+temporary test database, with a lightweight stand-in for the language model.
+Run the local PostgreSQL first.
 
 Coverage follows what actually broke against real data rather than chasing a
 percentage: Persian number parsing, normalisation idempotency, whole-word
@@ -510,14 +555,10 @@ test's docstring records the failure it was written for.
 
 Being straight about the state of things.
 
-**Course detail pages only work for 43 of 266 courses.** The sync stores
-WordPress slugs percent-encoded, so most look like
-`%d9%81%d9%86-%d9%88-...`. The route is declared as `path("courses/<slug:slug>")`,
-and Django's `slug` converter matches `[-a-zA-Z0-9_]+`, which can't match a `%`.
-Every course with a Persian slug 404s on its detail page. The catalogue listing,
-the wizard and the results page are all unaffected. The fix is to decode slugs at
-sync time (there's already a `slug_decoded` column on categories doing exactly
-this) or to widen the route converter.
+**Course detail pages returned 404 for most courses until recently.** The sync
+stores WordPress slugs percent-encoded (`%d9%81%d9%86-...`). The API route used
+Django's `slug` converter, which can't match `%`, and the course page encoded the
+slug a second time. Both are fixed and covered by a test.
 
 **Analytics were broken until recently.** `sync/analytics.py` queried
 `course__recommendationitem` where the reverse accessor is `courses__…`, which
@@ -525,8 +566,8 @@ threw a `FieldError` on every request and surfaced in the UI as "loading analyti
 failed". Fixed, but it's a reminder that the admin surface has thinner test
 coverage than the engine does.
 
-**The admin area has no automated tests.** The 100 tests cover the engine and the
-extractors. Everything you see in the admin screenshots was verified by hand.
+**The admin area has no automated tests.** The tests cover the engine, the
+extractors, the planner, free text and the public API. Everything you see in the admin screenshots was verified by hand.
 
 ---
 
@@ -542,12 +583,14 @@ backend/
 │   │   ├── persian.py       digits, ZWNJ, numerals, whole-word matching
 │   │   ├── pipeline.py      enrichment: keywords, skills, schedule
 │   │   ├── embeddings.py    local sentence-transformers
-│   │   └── vector_store.py  Chroma and FAISS behind one interface
+│   │   ├── freetext.py      free-text answers → signals (rules, no model)
+│   │   └── vector_store.py  FAISS (default) and Chroma behind one interface
 │   ├── recommender/
 │   │   ├── engine.py        hybrid ranking
 │   │   ├── rules.py         hard filters, soft scores, reason codes
 │   │   ├── dedupe.py        cohort collapsing
-│   │   ├── learning_path.py pedagogical ordering
+│   │   ├── curriculum.py    91 skills, 27 tracks, course → skill
+│   │   ├── learning_path.py roadmap planner: closure, order, phases, gaps
 │   │   ├── profile.py       answers → UserProfile
 │   │   └── taxonomy.py      interests ↔ real site categories
 │   └── llm/provider.py      local templates + optional providers
@@ -557,7 +600,8 @@ backend/
 ├── recommendations/  runs, items, learning paths, feedback
 ├── sync/             WordPress client, extractors, synchroniser, indexing,
 │                     analytics, scheduler and cron commands
-└── tests/            100 tests, no database
+├── evaluation/       offline metrics and 28 labelled cases (evaluate_engine)
+└── tests/            ~150 tests; test_api.py needs a database
 
 frontend/
 └── src/
@@ -566,7 +610,9 @@ frontend/
     ├── styles/       bootstrap-custom.scss, compiled from Bootstrap's source
     └── lib/          api.ts (typed client), format.ts (Persian formatting)
 
-deploy/               nginx config, PostgreSQL extension bootstrap
+deploy/               nginx config and site templates, PostgreSQL extension bootstrap
+scripts/              local test database, database backup
+run.bat, run.ps1      one-click local start (Windows)
 docs/                 architecture, API, deployment, integration notes, diagrams
 ```
 
@@ -581,6 +627,10 @@ beyond Django's `TextChoices`, so the engine never has to import an app's
 
 | Document | What's in it |
 |---|---|
+| [TUTORIAL-FOR-RUN.md](TUTORIAL-FOR-RUN.md) | Running it on your own machine, three ways, step by step |
+| [complete_learn.md](complete_learn.md) | The whole system explained file by file |
+| [DEPLOYMENT_FA.md](DEPLOYMENT_FA.md) | Deploying to a VPS, step by step, in Persian |
+| [docs/technical-audit.md](docs/technical-audit.md) | The production-readiness review: findings, fixes, evaluation |
 | [docs/architecture.md](docs/architecture.md) | Topology, layering, request flows, engine internals, ERD, and where each trade-off breaks down |
 | [docs/api-reference.md](docs/api-reference.md) | All ~30 endpoints, with nullability and reason-code contracts |
 | [docs/deployment.md](docs/deployment.md) | First deploy, TLS, backup and restore, upgrades, scaling past one replica, cPanel fallbacks |
