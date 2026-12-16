@@ -18,6 +18,9 @@ x-backend: &backend
   build:
     context: ./backend
     dockerfile: Dockerfile
+    args:
+      # Optional Debian mirror; see backend/Dockerfile.
+      APT_MIRROR: ${APT_MIRROR:-}
   image: mft-recommender-backend:latest
   restart: unless-stopped
   # Overridable so a test run can use a throwaway file.

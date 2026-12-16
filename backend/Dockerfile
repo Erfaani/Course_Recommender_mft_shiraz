@@ -12,6 +12,13 @@ ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONDONTWRITEBYTECODE=1
 
+# Optional Debian mirror for hosts where deb.debian.org is slow or blocked
+# (e.g. APT_MIRROR=https://repo.abrha.net on ParsPack). Empty = Debian's own.
+ARG APT_MIRROR=
+RUN if [ -n "$APT_MIRROR" ]; then \
+        sed -i "s|http://deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources; \
+    fi
+
 RUN apt-get update && apt-get install --no-install-recommends -y \
         build-essential \
         libpq-dev \
@@ -46,6 +53,13 @@ ENV PYTHONUNBUFFERED=1 \
     HF_OFFLINE=true \
     VECTOR_STORE_PATH=/app/.vector_store \
     TOKENIZERS_PARALLELISM=false
+
+# Optional Debian mirror for hosts where deb.debian.org is slow or blocked
+# (e.g. APT_MIRROR=https://repo.abrha.net on ParsPack). Empty = Debian's own.
+ARG APT_MIRROR=
+RUN if [ -n "$APT_MIRROR" ]; then \
+        sed -i "s|http://deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources; \
+    fi
 
 RUN apt-get update && apt-get install --no-install-recommends -y libpq5 \
     && rm -rf /var/lib/apt/lists/*
