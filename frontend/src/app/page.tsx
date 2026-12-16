@@ -57,7 +57,7 @@ export default async function HomePage() {
           <span className="hero-blob hero-blob-3" aria-hidden />
 
           <div className="container py-5 position-relative">
-            <div className="mx-auto text-center" style={{ maxWidth: '40rem' }}>
+            <div className="mx-auto text-center hero-enter" style={{ maxWidth: '40rem' }}>
               <span className="d-inline-flex align-items-center gap-2 rounded-pill bg-primary-subtle text-primary-emphasis small fw-medium px-3 py-1 mb-3">
                 <i className="bi bi-stars" aria-hidden />
                 مشاور هوشمند دوره‌های مجتمع فنی شیراز
@@ -96,13 +96,13 @@ export default async function HomePage() {
         <FeaturedPaths tracks={tracks} />
 
         <section className="py-5 bg-light">
-          <div className="container">
+          <div className="container reveal">
             <PopularCategories />
           </div>
         </section>
 
         <section className="py-5">
-          <div className="container">
+          <div className="container reveal">
             <CourseRail
               title="🔥 بیشترین تخفیف"
               sort="discount"
@@ -112,7 +112,7 @@ export default async function HomePage() {
         </section>
 
         <section className="py-5">
-          <div className="container">
+          <div className="container reveal">
             <CourseRail
               title="⏰ دوره‌های نزدیک به شروع"
               sort="starting_soon"
@@ -122,7 +122,7 @@ export default async function HomePage() {
         </section>
 
         <section className="py-5 bg-light">
-          <div className="container">
+          <div className="container reveal">
             <CourseRail
               title="⭐ محبوب‌ترین دوره‌ها"
               sort="popular"
@@ -132,13 +132,13 @@ export default async function HomePage() {
         </section>
 
         <section className="py-5">
-          <div className="container">
+          <div className="container reveal">
             <RecommendedSection />
           </div>
         </section>
 
         <section className="py-5 bg-light">
-          <div className="container">
+          <div className="container reveal">
             <CourseRail
               title="🆕 جدیدترین دوره‌ها"
               sort="newest"
@@ -150,7 +150,7 @@ export default async function HomePage() {
         <Benefits />
 
         <section className="py-5">
-          <div className="container text-center">
+          <div className="container text-center reveal">
             <div
               className="surface-interactive card border-0 shadow-sm p-5 mx-auto"
               style={{ maxWidth: '40rem' }}

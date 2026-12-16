@@ -244,7 +244,7 @@ function PhaseBlock({
         </div>
       )}
 
-      <ol className="list-unstyled mb-0">
+      <ol className="list-unstyled mb-0 stagger-list">
         {steps.map((step, index) => (
           <StepItem key={step.step_number} step={step} isLast={index === steps.length - 1} />
         ))}
@@ -295,7 +295,7 @@ function StepItem({ step, isLast }: { step: LearningPathStep; isLast: boolean })
       {!isLast && (
         <span
           aria-hidden
-          className="position-absolute bg-primary-subtle"
+          className="timeline-line position-absolute bg-primary-subtle"
           style={{
             insetInlineStart: '1.1rem',
             top: '2.75rem',
@@ -306,7 +306,7 @@ function StepItem({ step, isLast }: { step: LearningPathStep; isLast: boolean })
       )}
       <span
         aria-hidden
-        className="position-absolute top-0 d-grid rounded-circle border border-2 border-primary-subtle bg-white fw-bold text-primary"
+        className="timeline-dot position-absolute top-0 d-grid rounded-circle border border-2 border-primary-subtle bg-white fw-bold text-primary"
         style={{ insetInlineStart: 0, width: '2.75rem', height: '2.75rem', placeItems: 'center' }}
       >
         {toPersianDigits(step.step_number)}

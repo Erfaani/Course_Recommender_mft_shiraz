@@ -317,3 +317,166 @@ body {
     animation: none;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Small motion details. CSS only, no animation library. Everything that moves
+// sits behind `prefers-reduced-motion: no-preference`, so visitors who ask
+// their system for less motion get the same page without it.
+// ---------------------------------------------------------------------------
+
+@media (prefers-reduced-motion: no-preference) {
+  // In-page links (e.g. "how it works") glide instead of jumping.
+  html {
+    scroll-behavior: smooth;
+  }
+
+  // Going back in the wizard comes in from the other side, so direction is
+  // readable at a glance.
+  .wizard-step[data-direction='back'] {
+    animation-name: wizard-step-back;
+  }
+
+  // Choosing an option: the card gives slightly under the press and its icon
+  // pops once when it becomes selected.
+  .option-card:active {
+    transform: translateY(0) scale(0.98);
+  }
+  .option-card.is-selected .option-icon {
+    animation: option-pick 0.35s ease-out;
+  }
+
+  // "Analysing your answers": the icon breathes and each stage fades in.
+  .generating-pulse {
+    animation: generating-pulse 1.6s ease-in-out infinite;
+  }
+  .generating-stage {
+    animation: grid-item-in 0.35s ease-out backwards;
+  }
+
+  // An example added to the free-text box makes the box flash, so it's clear
+  // where the text went.
+  .flash-once {
+    animation: field-flash 0.6s ease-out;
+  }
+
+  // Roadmap steps arrive one after another, the line between them draws down
+  // and the step number pops.
+  .stagger-list > li {
+    animation: grid-item-in 0.4s ease-out backwards;
+  }
+  @for $i from 1 through 8 {
+    .stagger-list > li:nth-child(#{$i}) {
+      animation-delay: #{$i * 0.07}s;
+    }
+  }
+  .timeline-line {
+    transform-origin: top;
+    animation: line-draw 0.5s ease-out backwards;
+    animation-delay: inherit;
+  }
+  .timeline-dot {
+    animation: badge-pop 0.35s ease-out backwards;
+    animation-delay: inherit;
+  }
+
+  // Feedback buttons: the chosen thumb bounces and the thank-you fades in.
+  .feedback-chosen i {
+    display: inline-block;
+    animation: thumb-bounce 0.45s ease-out;
+  }
+  .feedback-thanks {
+    animation: grid-item-in 0.3s ease-out;
+  }
+
+  // Disclosure content (<details>) fades in instead of snapping open.
+  details[open] > :not(summary) {
+    animation: grid-item-in 0.25s ease-out;
+  }
+
+  // Sections reveal as they scroll into view. Uses scroll-driven animations,
+  // so no JavaScript and no hidden-until-hydrated content; browsers without
+  // support simply show the section.
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: reveal-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+
+@keyframes wizard-step-back {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes option-pick {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes generating-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba($primary, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 0.75rem rgba($primary, 0);
+  }
+}
+@keyframes field-flash {
+  from {
+    box-shadow: 0 0 0 0.3rem rgba($primary, 0.3);
+    border-color: $primary;
+  }
+}
+@keyframes line-draw {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes thumb-bounce {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.35) rotate(-8deg);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes reveal-in {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+// Homepage hero: badge, headline, text and buttons arrive in a short cascade
+// on first load (the stats row below already has `.stagger-grid`).
+@media (prefers-reduced-motion: no-preference) {
+  .hero-enter > * {
+    animation: grid-item-in 0.5s ease-out backwards;
+  }
+  @for $i from 1 through 5 {
+    .hero-enter > *:nth-child(#{$i}) {
+      animation-delay: #{($i - 1) * 0.08}s;
+    }
+  }
+}

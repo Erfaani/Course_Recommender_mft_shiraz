@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 
 import { toPersianDigits } from '@/lib/format';
 
@@ -35,11 +35,24 @@ export function FreeTextStep({
 }) {
   const fieldId = useId();
   const hintId = useId();
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
   const remaining = FREE_TEXT_MAX_LENGTH - value.length;
 
   const addExample = (example: string) => {
-    const joined = value.trim() ? `${value.trim()} ${example}` : example;
-    onChange(joined.slice(0, FREE_TEXT_MAX_LENGTH));
+    const joined = (value.trim() ? `${value.trim()} ${example}` : example).slice(
+      0,
+      FREE_TEXT_MAX_LENGTH,
+    );
+    onChange(joined);
+    // Show where the text went and let the visitor keep typing after it.
+    const field = fieldRef.current;
+    if (field) {
+      field.classList.remove('flash-once');
+      void field.offsetWidth; // Restart the animation on repeated clicks.
+      field.classList.add('flash-once');
+      field.focus();
+      requestAnimationFrame(() => field.setSelectionRange(joined.length, joined.length));
+    }
   };
 
   return (
@@ -48,6 +61,7 @@ export function FreeTextStep({
         توضیح به زبان خودتان
       </label>
       <textarea
+        ref={fieldRef}
         id={fieldId}
         className="form-control form-control-lg"
         rows={6}
