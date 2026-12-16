@@ -72,7 +72,7 @@ GOAL_LABELS_FA: dict[str, str] = {
 }
 
 CERTIFICATE_IMPORTANCE_LABELS_FA: dict[str, str] = {
-    CertificateImportance.ESSENTIAL: "حتماً باید گواهی داشته باشد",
+    CertificateImportance.ESSENTIAL: "حتماً باید گواهی‌نامه داشته باشد",
     CertificateImportance.NICE_TO_HAVE: "تا حدی مهم است",
     CertificateImportance.NOT_IMPORTANT: "مهم نیست",
 }
