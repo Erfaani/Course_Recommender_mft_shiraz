@@ -36,7 +36,9 @@ export function RecommendationCard({ item, runId }: RecommendationCardProps) {
 
   const sendFeedback = async (kind: 'relevant' | 'not_relevant') => {
     setFeedback(kind); // Optimistic: feedback is advisory, not transactional.
-    await api.sendFeedback({ run_id: runId, course_id: course.id, kind }).catch(() => setFeedback(null));
+    await api
+      .sendFeedback({ run_id: runId, course_id: course.id, kind })
+      .catch(() => setFeedback(null));
   };
 
   const openCourse = () => {
@@ -50,7 +52,12 @@ export function RecommendationCard({ item, runId }: RecommendationCardProps) {
   const isBestMatch = item.rank === 1;
 
   return (
-    <article className={cn('card surface-interactive h-100 shadow-sm', isBestMatch && 'border-primary border-2')}>
+    <article
+      className={cn(
+        'card surface-interactive h-100 shadow-sm',
+        isBestMatch && 'border-primary border-2',
+      )}
+    >
       {isBestMatch && (
         <div className="bg-primary text-white text-center small fw-semibold py-1">
           <i className="bi bi-trophy-fill me-1" aria-hidden />
@@ -70,11 +77,12 @@ export function RecommendationCard({ item, runId }: RecommendationCardProps) {
             style={{ height: '11rem', objectFit: 'cover' }}
           />
         ) : (
-          <div
-            className="d-grid bg-light"
-            style={{ height: '11rem', placeItems: 'center' }}
-          >
-            <i className="bi bi-layers text-primary opacity-50" style={{ fontSize: '2.5rem' }} aria-hidden />
+          <div className="d-grid bg-light" style={{ height: '11rem', placeItems: 'center' }}>
+            <i
+              className="bi bi-layers text-primary opacity-50"
+              style={{ fontSize: '2.5rem' }}
+              aria-hidden
+            />
           </div>
         )}
 
@@ -137,7 +145,11 @@ export function RecommendationCard({ item, runId }: RecommendationCardProps) {
             <ul className="list-unstyled small mb-0 d-flex flex-column gap-1">
               {positives.slice(0, 4).map((reason) => (
                 <li key={reason.code} className="d-flex align-items-start gap-2">
-                  <i className="bi bi-check-circle-fill text-success mt-1 flex-shrink-0" style={{ fontSize: '0.7rem' }} aria-hidden />
+                  <i
+                    className="bi bi-check-circle-fill text-success mt-1 flex-shrink-0"
+                    style={{ fontSize: '0.7rem' }}
+                    aria-hidden
+                  />
                   <span>{reason.text_fa}</span>
                 </li>
               ))}
@@ -148,8 +160,15 @@ export function RecommendationCard({ item, runId }: RecommendationCardProps) {
             {caveats.length > 0 && (
               <ul className="list-unstyled small mt-2 pt-2 border-top d-flex flex-column gap-1 mb-0">
                 {caveats.map((reason) => (
-                  <li key={reason.code} className="d-flex align-items-start gap-2 text-warning-emphasis">
-                    <i className="bi bi-exclamation-triangle-fill mt-1 flex-shrink-0" style={{ fontSize: '0.7rem' }} aria-hidden />
+                  <li
+                    key={reason.code}
+                    className="d-flex align-items-start gap-2 text-warning-emphasis"
+                  >
+                    <i
+                      className="bi bi-exclamation-triangle-fill mt-1 flex-shrink-0"
+                      style={{ fontSize: '0.7rem' }}
+                      aria-hidden
+                    />
                     <span>{reason.text_fa}</span>
                   </li>
                 ))}
@@ -172,7 +191,12 @@ export function RecommendationCard({ item, runId }: RecommendationCardProps) {
               <ul className="list-unstyled small mt-1 mb-0">
                 {item.other_cohorts.map((cohort) => (
                   <li key={cohort.id}>
-                    <a href={cohort.url} target="_blank" rel="noopener noreferrer" className="link-secondary">
+                    <a
+                      href={cohort.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="link-secondary"
+                    >
                       {cohort.title_fa}
                     </a>
                   </li>
@@ -206,7 +230,10 @@ export function RecommendationCard({ item, runId }: RecommendationCardProps) {
               onClick={() => sendFeedback('relevant')}
               disabled={feedback !== null}
               aria-label="این پیشنهاد مناسب بود"
-              className={cn('btn', feedback === 'relevant' ? 'btn-success' : 'btn-outline-secondary')}
+              className={cn(
+                'btn',
+                feedback === 'relevant' ? 'btn-success feedback-chosen' : 'btn-outline-secondary',
+              )}
             >
               <i className="bi bi-hand-thumbs-up" aria-hidden />
             </button>
@@ -215,12 +242,28 @@ export function RecommendationCard({ item, runId }: RecommendationCardProps) {
               onClick={() => sendFeedback('not_relevant')}
               disabled={feedback !== null}
               aria-label="این پیشنهاد مناسب نبود"
-              className={cn('btn', feedback === 'not_relevant' ? 'btn-danger' : 'btn-outline-secondary')}
+              className={cn(
+                'btn',
+                feedback === 'not_relevant'
+                  ? 'btn-danger feedback-chosen'
+                  : 'btn-outline-secondary',
+              )}
             >
               <i className="bi bi-hand-thumbs-down" aria-hidden />
             </button>
           </div>
         </div>
+
+        {feedback && (
+          <p
+            className="feedback-thanks small text-success mb-0"
+            role="status"
+            style={{ textAlign: 'start' }}
+          >
+            <i className="bi bi-check2 me-1" aria-hidden />
+            ممنون از نظرتان؛ به بهتر شدن پیشنهادها کمک می‌کند.
+          </p>
+        )}
 
         <a
           href={course.url}

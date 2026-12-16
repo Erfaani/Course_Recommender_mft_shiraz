@@ -25,7 +25,7 @@ export function OptionCard({ option, isSelected, isMulti, onSelect }: OptionCard
         {option.icon && (
           <span
             className={cn(
-              'd-grid flex-shrink-0 rounded-3',
+              'option-icon d-grid flex-shrink-0 rounded-3',
               isSelected ? 'bg-primary text-white' : 'bg-light text-primary',
             )}
             style={{ width: '2.5rem', height: '2.5rem', placeItems: 'center' }}

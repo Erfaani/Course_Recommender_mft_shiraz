@@ -52,7 +52,7 @@ const HOW_IT_WORKS = [
 export function HowItWorks() {
   return (
     <section aria-labelledby="how-heading" className="py-5">
-      <div className="container">
+      <div className="container reveal">
         <SectionHeading id="how-heading" eyebrow="روند کار" title="سه قدم تا دوره مناسب" />
         <ol className="row row-cols-1 row-cols-md-3 g-4 list-unstyled mb-0">
           {HOW_IT_WORKS.map((step, index) => (
@@ -108,7 +108,7 @@ const SIGNALS = [
 export function EngineExplainer() {
   return (
     <section aria-labelledby="engine-heading" className="py-5 bg-light">
-      <div className="container">
+      <div className="container reveal">
         <SectionHeading
           id="engine-heading"
           eyebrow="پشت صحنه"
@@ -155,7 +155,7 @@ export function FeaturedPaths({ tracks }: { tracks: Track[] }) {
 
   return (
     <section aria-labelledby="paths-heading" className="py-5">
-      <div className="container">
+      <div className="container reveal">
         <SectionHeading
           id="paths-heading"
           eyebrow="مسیرهای یادگیری"
@@ -212,7 +212,7 @@ export function ExampleRoadmap({ tracks }: { tracks: Track[] }) {
 
   return (
     <section aria-labelledby="example-heading" className="py-5">
-      <div className="container">
+      <div className="container reveal">
         <div className="row g-5 align-items-center">
           <div className="col-lg-5">
             <span className="small fw-semibold text-primary">نمونه نقشه‌راه</span>
@@ -317,7 +317,7 @@ const BENEFITS = [
 export function Benefits() {
   return (
     <section aria-labelledby="benefits-heading" className="py-5 bg-light">
-      <div className="container">
+      <div className="container reveal">
         <SectionHeading
           id="benefits-heading"
           eyebrow="چرا این سامانه"

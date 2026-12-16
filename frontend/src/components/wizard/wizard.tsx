@@ -36,6 +36,8 @@ export function Wizard({ mode = 'full' }: { mode?: 'full' | 'text' }) {
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [stepIndex, setStepIndex] = useState(0);
+  // Which way the last move went, so the step animates in from that side.
+  const [direction, setDirection] = useState<'forward' | 'back'>('forward');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isSubmitting, setSubmitting] = useState(false);
   const [isGenerating, setGenerating] = useState(false);
@@ -97,8 +99,7 @@ export function Wizard({ mode = 'full' }: { mode?: 'full' | 'text' }) {
   const visibleQuestions = useMemo(() => {
     if (!questionnaire) return [];
     return questionnaire.questions.filter(
-      (question) =>
-        isVisible(question, answers) && (!textOnly || question.type === 'free_text'),
+      (question) => isVisible(question, answers) && (!textOnly || question.type === 'free_text'),
     );
   }, [questionnaire, answers, textOnly]);
 
@@ -183,6 +184,7 @@ export function Wizard({ mode = 'full' }: { mode?: 'full' | 'text' }) {
       await persistCurrentStep();
 
       if (!isLastStep) {
+        setDirection('forward');
         setStepIndex((index) => index + 1);
         stepEnteredAt.current = Date.now();
         return;
@@ -194,19 +196,14 @@ export function Wizard({ mode = 'full' }: { mode?: 'full' | 'text' }) {
       // Cached in sessionStorage so the results page renders instantly instead
       // of re-running the engine, while the run id keeps the URL shareable.
       try {
-        window.sessionStorage.setItem(
-          `mft.result.${result.run_id}`,
-          JSON.stringify(result),
-        );
+        window.sessionStorage.setItem(`mft.result.${result.run_id}`, JSON.stringify(result));
       } catch {
         /* Storage may be unavailable; the results page refetches if so. */
       }
       router.push(`/results/${result.run_id}`);
     } catch (error) {
       setLoadError(
-        error instanceof ApiError
-          ? error.message
-          : 'ثبت پاسخ ناموفق بود. دوباره تلاش کنید.',
+        error instanceof ApiError ? error.message : 'ثبت پاسخ ناموفق بود. دوباره تلاش کنید.',
       );
       setGenerating(false);
     } finally {
@@ -216,6 +213,7 @@ export function Wizard({ mode = 'full' }: { mode?: 'full' | 'text' }) {
 
   const goBack = useCallback(() => {
     if (stepIndex === 0) return;
+    setDirection('back');
     setStepIndex((index) => index - 1);
     stepEnteredAt.current = Date.now();
   }, [stepIndex]);
@@ -263,15 +261,15 @@ export function Wizard({ mode = 'full' }: { mode?: 'full' | 'text' }) {
     <div className="mx-auto w-100" style={{ maxWidth: '42rem' }}>
       <WizardProgress current={stepIndex + 1} total={totalSteps} />
 
-      <div key={currentQuestion.key} className="wizard-step mt-4">
+      <div key={currentQuestion.key} className="wizard-step mt-4" data-direction={direction}>
         <header className="text-center">
           <h1 className="h3 fw-bold">
             {textOnly ? 'دنبال یادگیری چه چیزی هستید؟' : currentQuestion.text_fa}
           </h1>
           {textOnly ? (
             <p className="mt-2 text-muted">
-              بنویسید چه چیزی می‌خواهید یاد بگیرید، چه چیزهایی را از قبل بلدید و چقدر وقت و
-              بودجه دارید. هرچه مشخص‌تر، نتیجه دقیق‌تر.
+              بنویسید چه چیزی می‌خواهید یاد بگیرید، چه چیزهایی را از قبل بلدید و چقدر وقت و بودجه
+              دارید. هرچه مشخص‌تر، نتیجه دقیق‌تر.
             </p>
           ) : (
             currentQuestion.helper_text_fa && (
@@ -300,26 +298,26 @@ export function Wizard({ mode = 'full' }: { mode?: 'full' | 'text' }) {
             onSubmit={() => void goNext()}
           />
         ) : (
-        <div
-          role={currentQuestion.type === 'multi_choice' ? 'group' : 'radiogroup'}
-          aria-label={currentQuestion.text_fa}
-          className={
-            currentQuestion.options.length > 6
-              ? 'row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3 mt-2'
-              : 'row row-cols-1 row-cols-sm-2 g-3 mt-2'
-          }
-        >
-          {currentQuestion.options.map((option) => (
-            <div className="col" key={option.value}>
-              <OptionCard
-                option={option}
-                isSelected={selectedValues.includes(option.value)}
-                isMulti={currentQuestion.type === 'multi_choice'}
-                onSelect={() => toggleOption(option.value)}
-              />
-            </div>
-          ))}
-        </div>
+          <div
+            role={currentQuestion.type === 'multi_choice' ? 'group' : 'radiogroup'}
+            aria-label={currentQuestion.text_fa}
+            className={
+              currentQuestion.options.length > 6
+                ? 'row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3 mt-2'
+                : 'row row-cols-1 row-cols-sm-2 g-3 mt-2'
+            }
+          >
+            {currentQuestion.options.map((option) => (
+              <div className="col" key={option.value}>
+                <OptionCard
+                  option={option}
+                  isSelected={selectedValues.includes(option.value)}
+                  isMulti={currentQuestion.type === 'multi_choice'}
+                  onSelect={() => toggleOption(option.value)}
+                />
+              </div>
+            ))}
+          </div>
         )}
       </div>
 
@@ -351,8 +349,7 @@ export function Wizard({ mode = 'full' }: { mode?: 'full' | 'text' }) {
         <p className="mt-4 text-center small text-muted">
           {textOnly ? (
             <>
-              ترجیح می‌دهید گزینه انتخاب کنید؟{' '}
-              <Link href="/wizard">پاسخ به پرسش‌ها</Link>
+              ترجیح می‌دهید گزینه انتخاب کنید؟ <Link href="/wizard">پاسخ به پرسش‌ها</Link>
             </>
           ) : (
             <>
@@ -387,8 +384,7 @@ export function Wizard({ mode = 'full' }: { mode?: 'full' | 'text' }) {
  */
 function isVisible(question: Question, answers: Record<string, string[]>): boolean {
   const condition = question.visible_when as
-    | { question_key?: string; operator?: string; values?: string[] }
-    | undefined;
+    { question_key?: string; operator?: string; values?: string[] } | undefined;
 
   if (!condition || !condition.question_key || !condition.operator) return true;
 
@@ -409,18 +405,29 @@ function isVisible(question: Question, answers: Record<string, string[]>): boole
 
 function WizardSkeleton() {
   return (
-    <div className="mx-auto w-100" style={{ maxWidth: '42rem' }} aria-busy="true" aria-live="polite">
+    <div
+      className="mx-auto w-100"
+      style={{ maxWidth: '42rem' }}
+      aria-busy="true"
+      aria-live="polite"
+    >
       <span className="visually-hidden">در حال بارگذاری پرسش‌ها</span>
       <div className="placeholder-glow">
         <div className="placeholder col-12 rounded-pill" style={{ height: '0.375rem' }} />
       </div>
       <div className="mt-4 text-center placeholder-glow">
-        <span className="placeholder col-6 rounded" style={{ height: '2rem', display: 'inline-block' }} />
+        <span
+          className="placeholder col-6 rounded"
+          style={{ height: '2rem', display: 'inline-block' }}
+        />
       </div>
       <div className="row row-cols-1 row-cols-sm-2 g-3 mt-3 placeholder-glow">
         {Array.from({ length: 6 }).map((_, index) => (
           <div className="col" key={index}>
-            <span className="placeholder col-12 rounded-3" style={{ height: '6rem', display: 'inline-block' }} />
+            <span
+              className="placeholder col-12 rounded-3"
+              style={{ height: '6rem', display: 'inline-block' }}
+            />
           </div>
         ))}
       </div>
@@ -428,20 +435,50 @@ function WizardSkeleton() {
   );
 }
 
+/** What the server actually does, in order. Each line appears in turn. */
+const GENERATING_STAGES = [
+  'خواندن پاسخ‌ها و نوشته شما',
+  'مقایسه با دوره‌های فعال مجتمع',
+  'چیدن نقشه‌راه به ترتیب پیش‌نیازها',
+];
+
 function GeneratingState() {
+  const [shown, setShown] = useState(1);
+  useEffect(() => {
+    if (shown >= GENERATING_STAGES.length) return;
+    const timer = window.setTimeout(() => setShown((count) => count + 1), 700);
+    return () => window.clearTimeout(timer);
+  }, [shown]);
+
   return (
-    <div className="mx-auto d-flex flex-column align-items-center text-center py-5" style={{ maxWidth: '28rem' }}>
+    <div
+      className="mx-auto d-flex flex-column align-items-center text-center py-5"
+      style={{ maxWidth: '28rem' }}
+      aria-live="polite"
+    >
       <div
-        className="d-grid rounded-4 bg-primary bg-opacity-10 mb-4"
+        className="d-grid rounded-4 bg-primary bg-opacity-10 mb-4 generating-pulse"
         style={{ width: '4rem', height: '4rem', placeItems: 'center' }}
       >
         <div className="spinner-border text-primary" role="status" aria-hidden />
       </div>
       <h2 className="h4 fw-bold">در حال تحلیل پاسخ‌های شما</h2>
-      <p className="mt-2 text-muted">
-        بر اساس هدف، سطح و بودجه شما، مناسب‌ترین دوره‌ها را از میان دوره‌های مجتمع
-        فنی تهران انتخاب می‌کنیم.
-      </p>
+      <ul className="list-unstyled mt-3 mb-0 small" style={{ textAlign: 'start' }}>
+        {GENERATING_STAGES.slice(0, shown).map((stage, index) => {
+          const done = index < shown - 1;
+          return (
+            <li key={stage} className="generating-stage d-flex align-items-center gap-2 mt-2">
+              <i
+                className={
+                  done ? 'bi bi-check-circle-fill text-success' : 'bi bi-three-dots text-primary'
+                }
+                aria-hidden
+              />
+              <span className={done ? 'text-muted' : 'fw-semibold'}>{stage}</span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

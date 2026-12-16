@@ -168,7 +168,7 @@ export function ResultsView({ runId }: { runId: string }) {
       </section>
 
       {result.learning_paths.length > 0 && (
-        <div className="d-flex flex-column gap-4">
+        <div className="d-flex flex-column gap-4 reveal">
           <h2 className="h3 fw-bold text-center mb-0">
             <i className="bi bi-signpost-2 text-primary me-2" aria-hidden />
             {result.learning_paths.length > 1 ? 'نقشه‌راه‌های یادگیری شما' : 'نقشه‌راه یادگیری شما'}
@@ -179,7 +179,7 @@ export function ResultsView({ runId }: { runId: string }) {
         </div>
       )}
 
-      <footer className="card bg-light text-center p-5 border-0">
+      <footer className="card bg-light text-center p-5 border-0 reveal">
         <i className="bi bi-compass text-primary mb-2" style={{ fontSize: '2rem' }} aria-hidden />
         <h2 className="h4 fw-bold">پاسخ‌ها را تغییر داده‌اید؟</h2>
         <p className="mx-auto small text-muted" style={{ maxWidth: '28rem' }}>
