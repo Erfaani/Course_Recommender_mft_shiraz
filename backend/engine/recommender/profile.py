@@ -115,6 +115,7 @@ class UserProfile:
         career_goals = {
             GoalType.FIND_JOB,
             GoalType.CHANGE_CAREER,
+            GoalType.UPSKILL,
             GoalType.INCREASE_INCOME,
             GoalType.START_BUSINESS,
         }

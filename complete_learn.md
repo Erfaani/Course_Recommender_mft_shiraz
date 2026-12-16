@@ -800,7 +800,7 @@ The eight wizard steps live in the `questions` and `question_options` tables:
 
 | # | key | type | asks |
 |---|---|---|---|
-| 1 | `goal` | single | «هدف شما چیست؟» — find_job, change_career, immigration, increase_income, start_business, personal_interest |
+| 1 | `goal` | single | «هدف شما چیست؟» — find_job, change_career, upskill, immigration, increase_income, start_business, personal_interest |
 | 2 | `current_level` | single | «سطح فعلی شما؟» — none, beginner, intermediate, advanced |
 | 3 | `interests` | multi | 12 interest areas |
 | 4 | `budget` | single | under_5m, from_5m_to_10m, from_10m_to_20m, unlimited |
@@ -897,7 +897,7 @@ Derived properties:
 ```python
 budget_ceiling_toman   # exact figure from the text wins; else band ceiling
 weekly_hours           # exact figure from the text wins; else band midpoint
-is_career_oriented     # goal in {find_job, change_career, increase_income,
+is_career_oriented     # goal in {find_job, change_career, upskill, increase_income,
                        #          start_business} OR outcomes intersect
                        #          {employment, freelancing, start_business}
 completeness           # fraction of the 7 core questions answered, 0..1

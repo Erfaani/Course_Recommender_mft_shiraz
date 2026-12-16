@@ -252,3 +252,23 @@ def test_course_detail_accepts_percent_encoded_persian_slugs(catalogue) -> None:
     response = APIClient().get(f"/api/v1/courses/{quote(course.slug, safe='')}")
     assert response.status_code == 200
     assert response.json()["title_fa"] == course.title_fa
+
+
+def test_upskill_goal_is_offered_after_career_change(catalogue) -> None:
+    response = APIClient().get("/api/v1/questionnaire")
+    goal = next(q for q in response.json()["questions"] if q["key"] == "goal")
+    values = [o["value"] for o in goal["options"]]
+    assert values[values.index("change_career") + 1] == "upskill"
+    upskill = goal["options"][values.index("upskill")]
+    assert upskill["label_fa"] == "ارتقای تخصص"
+
+
+def test_upskill_goal_gives_recommendations(catalogue) -> None:
+    client = APIClient()
+    sid = start(client)
+    assert answer(
+        client, sid, interests="programming", current_level="beginner", goal="upskill"
+    ).status_code == 200
+    response = recommend(client, sid)
+    assert response.status_code == 200
+    assert response.json()["items"]

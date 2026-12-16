@@ -62,6 +62,14 @@ class TestPersianReading:
         assert signals.language_level == "B1"
         assert InterestArea.FOREIGN_LANGUAGES in signals.interests
 
+    def test_upskill_goal(self) -> None:
+        signals = extract_signals("حسابدار هستم و می‌خواهم تخصصم را بیشتر کنم و حرفه‌ای‌تر شوم")
+        assert signals.goal == GoalType.UPSKILL
+
+    def test_career_change_is_not_upskill(self) -> None:
+        signals = extract_signals("می‌خواهم شغلم را عوض کنم و حرفه‌ای‌تر شوم")
+        assert signals.goal == GoalType.CHANGE_CAREER
+
     def test_income_is_not_a_budget(self) -> None:
         signals = extract_signals("درآمدم ۲۰ میلیون است، دنبال دوره اکسل هستم")
         assert signals.budget_toman is None

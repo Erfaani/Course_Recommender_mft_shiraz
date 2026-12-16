@@ -147,6 +147,10 @@ _GOALS: tuple[tuple[GoalType, tuple[str, ...]], ...] = (
     (GoalType.CHANGE_CAREER, (
         "تغییر شغل", "شغلم رو عوض", "شغلم را عوض", "کارم رو عوض", "کارم را عوض",
         "تغییر مسیر شغلی", "change career", "career change", "switch career", "change my job")),
+    (GoalType.UPSKILL, (
+        "ارتقای تخصص", "ارتقا تخصص", "ارتقای مهارت", "افزایش تخصص", "تخصصم رو", "تخصصم را",
+        "حرفه ای تر", "مهارتم رو بیشتر", "مهارتم را بیشتر", "در رشته خودم", "در کار فعلیم",
+        "upskill", "upskilling", "level up my skills", "advance in my field")),
     (GoalType.IMMIGRATION, (
         "مهاجرت", "اپلای", "از ایران برم", "immigration", "immigrate", "migrate")),
     (GoalType.START_BUSINESS, (
