@@ -191,6 +191,11 @@ GOAL_AFFINITY: dict[GoalType, tuple[InterestArea, ...]] = {
         InterestArea.ARTIFICIAL_INTELLIGENCE,
         InterestArea.ACCOUNTING,
     ),
+    # Deepening a current field: the cross-field skills most roles now ask for.
+    GoalType.UPSKILL: (
+        InterestArea.ARTIFICIAL_INTELLIGENCE,
+        InterestArea.PROGRAMMING,
+    ),
     GoalType.IMMIGRATION: (InterestArea.FOREIGN_LANGUAGES,),
     GoalType.INCREASE_INCOME: (
         InterestArea.PROGRAMMING,

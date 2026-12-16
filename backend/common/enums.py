@@ -62,6 +62,7 @@ class CourseFormat(models.TextChoices):
 class GoalType(models.TextChoices):
     FIND_JOB = "find_job"
     CHANGE_CAREER = "change_career"
+    UPSKILL = "upskill"
     IMMIGRATION = "immigration"
     INCREASE_INCOME = "increase_income"
     START_BUSINESS = "start_business"

@@ -64,6 +64,7 @@ DELIVERY_PREFERENCE_LABELS_FA: dict[str, str] = {
 GOAL_LABELS_FA: dict[str, str] = {
     GoalType.FIND_JOB: "پیدا کردن شغل",
     GoalType.CHANGE_CAREER: "تغییر شغل",
+    GoalType.UPSKILL: "ارتقای تخصص",
     GoalType.IMMIGRATION: "مهاجرت",
     GoalType.INCREASE_INCOME: "افزایش درآمد",
     GoalType.START_BUSINESS: "راه‌اندازی کسب‌وکار",

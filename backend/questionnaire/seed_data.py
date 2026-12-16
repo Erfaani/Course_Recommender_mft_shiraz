@@ -61,6 +61,13 @@ QUESTIONNAIRE: list[dict[str, Any]] = [
                 "signals": {"career_focus": True, "prefer_beginner": True},
             },
             {
+                "value": "upskill",
+                "label_fa": "ارتقای تخصص",
+                "description_fa": "در رشته‌ی فعلی‌ام کار می‌کنم و می‌خواهم مهارتم را عمیق‌تر و به‌روزتر کنم.",
+                "icon": "graduation-cap",
+                "signals": {"career_focus": True},
+            },
+            {
                 "value": "immigration",
                 "label_fa": "مهاجرت",
                 "description_fa": "برای مهاجرت به مهارت یا مدرک معتبر نیاز دارم.",
