@@ -292,7 +292,7 @@ QUESTIONNAIRE: list[dict[str, Any]] = [
         "max_selections": 1,
         "weight": 1.0,
         "options": [
-            {"value": "essential", "label_fa": "حتماً باید گواهی داشته باشد", "icon": "patch-check",
+            {"value": "essential", "label_fa": "حتماً باید گواهی‌نامه داشته باشد", "icon": "patch-check",
              "signals": {}},
             {"value": "nice_to_have", "label_fa": "تا حدی مهم است", "icon": "award",
              "signals": {}},
