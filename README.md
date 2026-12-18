@@ -2,6 +2,8 @@
 
 A course recommender for **مجتمع فنی تهران — نمایندگی شیراز** ([mftshiraz.ir](https://mftshiraz.ir)).
 
+**Live:** [advisor.mftshiraz.ir](https://advisor.mftshiraz.ir), running in production for the institute.
+
 Someone lands on the site, answers seven short questions (or just writes, in
 Persian or English, what they want to learn), and gets five courses back with a
 plain-Persian explanation of why each one was picked, plus a roadmap: which
