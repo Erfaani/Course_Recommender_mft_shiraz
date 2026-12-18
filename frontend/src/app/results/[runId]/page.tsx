@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 
+import { DesignCredit } from '@/components/layout/design-credit';
 import { SiteHeader } from '@/components/layout/site-header';
 import { ResultsView } from '@/components/recommendation/results-view';
 import { NewQuestionnaireLink } from '@/components/wizard/new-questionnaire-link';
@@ -29,6 +30,10 @@ export default async function ResultsPage({
       <main id="main" className="container py-5" style={{ maxWidth: '75rem' }}>
         <ResultsView runId={runId} />
       </main>
+
+      <footer className="border-top py-4 text-center text-muted" style={{ fontSize: '0.8rem' }}>
+        <DesignCredit className="mb-0" />
+      </footer>
     </div>
   );
 }
